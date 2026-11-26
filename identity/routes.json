@@ -25,6 +25,15 @@
       ]
     },
     {
+      "intent": "lead.updated",
+      "senders": [
+        "01"
+      ],
+      "receivers": [
+        "02"
+      ]
+    },
+    {
       "intent": "lead.rescored",
       "senders": [
         "03"
@@ -609,6 +618,15 @@
       ],
       "receivers": [
         "18"
+      ]
+    },
+    {
+      "intent": "client.message.outcome",
+      "senders": [
+        "11"
+      ],
+      "receivers": [
+        "16"
       ]
     },
     {

@@ -22,9 +22,9 @@ doctrine, and a test suite with mutation-hardening tests and one end-to-end test
 2. **Fair-housing is a hard gate, not a filter.** Every marketing asset
    passes compliance review before it can market; a flagged phrase
    NEVER releases to MLS or campaigns - the marketing path halts.
-3. **Go-live is verified, not assumed.** MLS "active" is confirmed by a
-   live-check, not a push log; Clear Cooperation is satisfied by a real
-   status before any campaign publishes.
+3. **Go-live relies on the broker's confirmation.** The listing record
+   reflects the broker-authorized local status and marketing approval.
+   Live MLS verification remains an operator task until an adapter exists.
 4. **No unsigned change to the listing.** listing.change.authorized is a
    signed lane; an unsigned authorization is rejected.
 5. **A clock never slips silently; the audit log is the single truth.**

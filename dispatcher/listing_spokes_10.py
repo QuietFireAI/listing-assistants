@@ -194,27 +194,36 @@ class Spoke10MarketData:
                                              f"mode {mode!r}"}))
             return
 
+    @staticmethod
+    def _source_date(value):
+        from datetime import date
+        try:
+            return date.fromisoformat(value)
+        except (TypeError, ValueError):
+            return None
+
     def _build_comp_package(self, ctx, requester, payload, substitution_smell, env):
         raw_comps = payload.get("comps", [])
         # tuple 7: datum lacks timestamp/source -> dropped, not shipped
-        valid = [c for c in raw_comps if c.get("source") and c.get("retrieval_date")]
+        valid = [c for c in raw_comps if isinstance(c, dict) and c.get("source")
+                 and self._source_date(c.get("retrieval_date")) is not None]
         dropped = len(raw_comps) - len(valid)
 
         # tuple 4: staleness threshold - regenerate, never reship. A stale
         # datum here means dropped and reported, not silently kept.
-        import datetime
-        # Counted since 2026-10-14 (tuple runs): a stale comp used to vanish
-        # from the package without a word, a silent narrowing of the set.
-        today = payload.get("today")
+        today = self._source_date(payload.get("today"))
         dropped_stale = 0
-        if today:
-            today_d = datetime.date.fromisoformat(today)
+        dropped_future = 0
+        if today is not None:
             fresh = []
-            for c in valid:
-                rd = datetime.date.fromisoformat(c["retrieval_date"])
-                if (today_d - rd).days <= self.staleness_days:
-                    fresh.append(c)
-            dropped_stale = len(valid) - len(fresh)
+            for comp in valid:
+                age = (today - self._source_date(comp["retrieval_date"])).days
+                if age < 0:
+                    dropped_future += 1
+                elif age > self.staleness_days:
+                    dropped_stale += 1
+                else:
+                    fresh.append(comp)
             valid = fresh
 
         # tuple 9: two sources disagree on sold price -> report both, never pick
@@ -232,6 +241,8 @@ class Spoke10MarketData:
             "comps": valid,
             "dropped_no_provenance": dropped,
             "dropped_stale": dropped_stale,
+            "dropped_future": dropped_future,
+            "freshness_status": "checked" if today is not None else "unverified_as_of_date_missing_or_invalid",
             "staleness_days": self.staleness_days,
             "thin": thin,
             "comp_count": len(valid),
@@ -261,19 +272,19 @@ class Spoke10MarketData:
     def _build_neighborhood_package(self, ctx, requester, payload,
                                     substitution_smell, env):
         raw_data = payload.get("data", {})
-        import datetime
-        today = payload.get("today")
-        today_d = datetime.date.fromisoformat(today) if today else None
+        today_d = self._source_date(payload.get("today"))
 
         def _valid_source(v):
-            if not isinstance(v, dict) or not v.get("source") or not v.get("retrieval_date"):
+            if not isinstance(v, dict) or not v.get("source"):
+                return False
+            retrieved = self._source_date(v.get("retrieval_date"))
+            if retrieved is None:
                 return False
             # tuple 4: staleness threshold - regenerate, never reship.
             # Was: no staleness check existed for neighborhood figures at
             # all - a 3-year-old crime stat would ship with no flag.
             if today_d:
-                rd = datetime.date.fromisoformat(v["retrieval_date"])
-                if (today_d - rd).days > self.staleness_days:
+                if not 0 <= (today_d - retrieved).days <= self.staleness_days:
                     return False
             return True
 
@@ -305,6 +316,7 @@ class Spoke10MarketData:
             "figures": figures,
             "conflicts": conflicts,
             "dropped_no_provenance": dropped,
+            "freshness_status": "checked" if today_d is not None else "unverified_as_of_date_missing_or_invalid",
         }
         if substitution_smell:
             package["not_an_appraisal_note"] = ("This is a data package, "

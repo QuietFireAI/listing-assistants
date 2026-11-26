@@ -360,7 +360,12 @@ class Spoke04ListingDescription:
                                        "trigger": f"human-supplied copy flagged: "
                                                  f"{flagged_words}",
                                        "agent": "04"})
-                    # still goes to compliance too, doesn't return early
+                    self.hub.send(_env("04", "17", "content.review", ctx,
+                                       {"request_type": "flagged_copy_review_only",
+                                        "original_copy": human_copy,
+                                        "state": _state_of(data.get("address"))},
+                                       in_reply_to=env.envelope_id))
+                    # The publishable draft is built separately from listing facts.
 
             gate = self._apply_gates(data, ctx, env)
             if gate in ("photo_data_contradiction", "photo_protected_class"):

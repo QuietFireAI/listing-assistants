@@ -23,6 +23,8 @@ Nurture, dead leads to archive. This agent scores; it does not advise or sell.
 
 - Score inbound leads on readiness: timeline, financing status, motivation level.
 - Assign a priority tier to each lead; record the scoring inputs alongside the tier.
+- Re-score updated facts on a known lead. If a hot-lead escalation is already
+  open, record the update for the broker and keep the existing escalation.
 - Weed out tire-kickers (archive with reason, never delete).
 - Flag hot leads for immediate human handoff (`escalation.hot_lead`). Owner decision 2026-10-27: a hot lead the broker may not contact (on the Do Not Call list, or no channel with consent "yes") is still alerted, marked `do_not_contact` with the reason and no call window.
 - Re-score leads returned by Nurture (03) when behavioral signals change.
@@ -59,6 +61,7 @@ Dispatcher returns an `ack`.
 | Direction | Route (via 00) | Trigger | Intent |
 |---|---|---|---|
 | IN | ← 01 Lead Capture | New lead | `lead.captured` |
+| IN | ← 01 Lead Capture | Additional facts on a captured lead | `lead.updated` |
 | IN | ← 16 After-Close & Referral | Referral or past client returning as a new lead | `lead.captured` |
 | IN | ← 03 Lead Nurture | Behavioral score change | `lead.rescored` |
 | IN | ← Broker (signed) | Settings: `rubric` + `version`, `decision_engine`, `resolve_hot_lead` | `config.update` |

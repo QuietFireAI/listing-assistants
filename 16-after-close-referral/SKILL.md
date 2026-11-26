@@ -24,7 +24,8 @@ the date triggers, this agent executes the greetings.
 
 ## 2. Job Components
 
-- Execute check-ins at 30, 90, and 365 days post-close.
+- Request check-ins at 30, 90, and 365 days post-close. Track each request
+  through a hold, block, or acknowledged release to the local Outbox.
 - Send home anniversary reminders and maintenance tips.
 - Send refinance trigger alerts when rates drop - rate facts from a provenance-carrying source only, and the alert states the fact, never advice ("rates dropped to X" not "you should refinance").
 - Solicit referrals on a periodic cadence per the supplied client list.
@@ -32,8 +33,9 @@ the date triggers, this agent executes the greetings.
 - Solicit reviews and testimonials post-close.
 - Check consent/opt-out flags before every touch; opt-out halts all touches for that contact. In the code this agent checks the `opt_out` flag on its own client list (set by the broker's signed setting); every touch goes through Agent 11, which also sends nothing to a client without a "yes" on some channel at 14.
 
-How the code does it today (checked 2026-10-12): the daily clock sends the 30,
-90 and 365-day check-ins from the close date; greetings and anniversaries come
+The daily clock requests the 30-, 90-, and 365-day check-ins from the close
+date. Agent 11 keeps quiet-hours requests pending and checks consent again
+before releasing them. Greetings and anniversaries come
 from 14's `date.trigger`. The broker drives the rest with signed settings -
 `client_list_entry`, `refi_rate_alert` (with its source), `referral_solicitation_due`,
 `review_request_due`, `opt_out`, `reinstate_contact`, `contact_bounced`,
@@ -78,6 +80,7 @@ Dispatcher returns an `ack`.
 | IN | ← 14 CRM & Pipeline | Date triggers | `date.trigger` |
 | IN | ← 07 via 00 | Transaction closed | `transaction.closed` |
 | OUT | → 11 Client Communication | All client-facing touches | `client.message.request` |
+| IN | ← 11 Client Communication | Outcome of a post-close check-in, matched to the request | `client.message.outcome` |
 | OUT | → 02 Lead Qualification | Past client signals new transaction intent | `lead.captured` |
 | OUT | → 14 CRM & Pipeline | Touch and referral logs | `interaction.log` |
 | OUT | → 17 Compliance | A past client's message mentioning a referral reward | `content.review` |

@@ -568,7 +568,7 @@ class Team:
         def decide(client_context_id, payload, rubric, confidence_threshold, allow_external):
             live("decide")
             ctx, task = current_task()
-            if (task is None or task.intent not in {"lead.captured", "lead.rescored"}
+            if (task is None or task.intent not in {"lead.captured", "lead.updated", "lead.rescored"}
                     or client_context_id != ctx or payload != task.payload):
                 self.violation(aid, "decision_context", "lead decision outside an authorized task")
                 raise Refused("lead decisions require an authorized qualification task")

@@ -356,3 +356,19 @@ def test_a_table_path_on_another_drive_is_logged_whole(monkeypatch):
         raise ValueError("path is on mount 'C:', start on mount 'D:'")
     monkeypatch.setattr(run_tracker.os.path, "relpath", other_drive)
     assert run_tracker._shown_path("/elsewhere/t.json") == os.path.abspath("/elsewhere/t.json")
+
+
+def test_after_action_omits_unrelated_records_with_missing_envelope_ids():
+    from dispatcher.after_action import generate_report
+
+    events = [
+        {"kind": "playbook.started", "ts": 1, "run_id": "run-1", "client_context_id": "client-1"},
+        {"kind": "dead.letter", "ts": 2, "client_context_id": "client-2", "reason": "other client"},
+        {"kind": "dead.letter", "ts": 3, "reason": "no client or envelope"},
+        {"kind": "dead.letter", "ts": 4, "client_context_id": "client-1", "reason": "this client"},
+    ]
+    report = generate_report(events, "P01", "run-1", "client-1",
+                             [{"step": 1, "agent": "05", "intent": "listing.data"}])
+    assert "this client" in report
+    assert "other client" not in report
+    assert "no client or envelope" not in report

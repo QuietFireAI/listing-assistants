@@ -113,3 +113,28 @@ def test_eod_for_a_day_with_no_events_reports_zero(tmp_path):
     logger = HumanReadableLogger(log_root=str(tmp_path / "logs"), drawers_root=None)
     logger.log_event("DISPATCH", "today")
     assert logger.generate_eod_report(date_str="1999-01-01")["total_events"] == 0
+
+
+def test_dashboard_escapes_drawer_labels_and_requires_closing_ack(tmp_path):
+    from dispatcher.core import AuditLog
+
+    drawers = tmp_path / "drawers"
+    drawer = ClientDrawerManager(str(drawers)).provision_drawer(
+        "synthetic-client", "Buyer <and partner>", "123 Oak")
+    drawer.store_file("08", "documents", "closing_settlement.txt", "Synthetic statement")
+
+    clients = load_all_clients(str(drawers))
+    assert clients[0]["stage_name"] == "IN ESCROW"
+    html = tmp_path / "dashboard.html"
+    render_html_dashboard(clients, str(html))
+    assert "Buyer &lt;and partner&gt;" in html.read_text(encoding="utf-8")
+
+    audit = AuditLog(str(tmp_path / "console-audit.jsonl"))
+    audit.append("envelope.persisted", {
+        "from_agent": "07", "to_agent": "14", "intent": "transaction.closed",
+        "envelope_id": "closing-event", "client_context_id": "synthetic-client",
+    })
+    assert load_all_clients(str(drawers))[0]["stage_name"] == "IN ESCROW"
+
+    audit.append("ack", {"envelope_id": "closing-event"})
+    assert load_all_clients(str(drawers))[0]["stage_name"] == "CLOSED"

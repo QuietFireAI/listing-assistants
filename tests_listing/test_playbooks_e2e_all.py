@@ -328,9 +328,10 @@ def test_p10_close_postclose_handoff(tmp_path):
     assert {e["to_agent"] for e in closed_logs} >= {"16", "14", "15"}
     hub.send(signed(signer, "16", "config.update", ctx,
                     {"client_list_entry": {"name": "Client"}}))
+    hub.send(signed(signer, "14", "config.update", ctx, {"consent_record": {"email": "yes"}}))
     r = run_daily_sweeps(hub, spokes, today="2026-08-05")
     by = {(x["agent"], x["sweep"]): x["result"] for x in r}
-    assert by[("16", "post_close_milestones")] == "sent:30"
+    assert by[("16", "post_close_milestones")] == "released_to_outbox:30"
     clean(hub)
 
 

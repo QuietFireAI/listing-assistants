@@ -15,6 +15,8 @@ from .drawer_filing import file_record
 SOURCE_VERIFIED = "source_verified"
 STATED_BY_PARTY = "stated_by_party"
 UNKNOWN = "unknown"
+_LEAD_UPDATE_FIELDS = ("name", "timeline", "budget", "preapproval_status", "timeline_days",
+                       "financing_progress", "stated_urgency", "preapproval_doc")
 
 CHANNEL_RANK = {"call": 3, "text": 2, "web_form": 1}
 
@@ -151,6 +153,7 @@ class Spoke14CRMPipeline:
         # identity), queried by anyone who needs the current fact (06 via
         # 11, directly) rather than each requester inventing or omitting it.
         self.buyer_agreement: dict[str, bool] = {}
+        self.buyer_agreement_expiry: dict[str, str] = {}
         self.identity_verified: dict[str, bool] = {}
         # Contexts frozen by a retention/deletion request. Fixed
         # 2026-07-18: "frozen" used to be a WORD ON A TRACE - nothing
@@ -336,7 +339,7 @@ class Spoke14CRMPipeline:
             # (most restrictive wins) UNLESS the new event is itself an
             # explicit reconfirmation, which callers signal separately.
 
-    _STATE_KEYS = ("property_interests", "buyer_agreement_on_file",
+    _STATE_KEYS = ("property_interests", "buyer_agreement_on_file", "buyer_agreement_expires_on",
                    "requester_identity_verified", "client_dates",
                    # 2026-10-28: an access record on a frozen record changed
                    # the grants while its log entry was refused (D-A6 class)
@@ -379,6 +382,12 @@ class Spoke14CRMPipeline:
                    + ("; changes wait for the freeze to lift" if waits else ""))
         return entry_id
 
+    def _agreement_on_file(self, ctx):
+        from .clock import local_now_iso
+        expiry = self.buyer_agreement_expiry.get(ctx)
+        return self.buyer_agreement.get(ctx, False) and (
+            expiry is None or local_now_iso()[:10] <= expiry)
+
     def record_conflicts(self):
         """D-A18 (owner decision 2026-10-28, finding AQ): the morning
         briefing's "Record conflicts since last briefing": every entry flagged
@@ -386,12 +395,25 @@ class Spoke14CRMPipeline:
         no re-alert."""
         out = []
         for ctx, entries in self.records.items():
+            prior_entries = {prior["entry_id"]: prior for prior in entries}
             for e in entries:
                 if e.get("conflicts_with_prior") and e["entry_id"] not in self.briefed_conflicts:
                     self.briefed_conflicts.add(e["entry_id"])
                     kind = (e["payload"].get("kind") if isinstance(e["payload"], dict)
                             else None) or e["kind"]
                     for field, c in sorted(e["conflicts_with_prior"].items()):
+                        prior = prior_entries.get(c["prior_entry_id"], {})
+                        prior_payload = prior.get("payload", {})
+                        same_source = prior.get("from_agent") == e.get("from_agent")
+                        if same_source and kind == "status.update" and field == "status":
+                            continue  # one owner moving a listing through its stages
+                        if same_source and kind in ("client_touch", "post_close_checkin_released",
+                                                    "message_held_quiet_hours", "lead.updated"):
+                            continue  # distinct occurrences, each still on the record
+                        key = e["payload"].get("event_id") or e["payload"].get("conflict_key")
+                        prior_key = prior_payload.get("event_id") or prior_payload.get("conflict_key")
+                        if key and prior_key and key != prior_key:
+                            continue
                         out.append({"context": ctx, "kind": kind, "field": field,
                                     "old": c["prior"], "new": c["new"],
                                     "entry_id": e["entry_id"],
@@ -523,7 +545,7 @@ class Spoke14CRMPipeline:
 
             if dedupe_key is not None:
                 known = any(e["kind"] == "interaction.log"
-                           and e["payload"].get("kind") == "lead.captured"
+                           and e["payload"].get("kind") in ("lead.captured", "lead.updated")
                            for e in entries)
                 # same phone/email under ANOTHER context: reported, never
                 # merged here (01 flags it for a human)
@@ -532,9 +554,13 @@ class Spoke14CRMPipeline:
                     other for other, other_entries in self.records.items()
                     if other != ctx and ids and any(
                         e["kind"] == "interaction.log"
-                        and e["payload"].get("kind") == "lead.captured"
+                        and e["payload"].get("kind") in ("lead.captured", "lead.updated")
                         and ids & set(e["payload"].get("identifiers") or [])
                         for e in other_entries))
+                prior_capture = next((e["payload"] for e in reversed(entries)
+                                      if e["kind"] == "interaction.log"
+                                      and e["payload"].get("kind") in ("lead.captured", "lead.updated")
+                                      and ids & set(e["payload"].get("identifiers") or [])), {})
                 consent = dict(self.consent.get(ctx, {}))
                 interests = list(self.property_interests.get(ctx, []))
                 self.hub.ingest_spoke_trace(
@@ -547,7 +573,9 @@ class Spoke14CRMPipeline:
                 self.hub.send(_env("14", env.from_agent, "record.response",
                                    ctx, {"known": known, "consent": consent,
                                         "property_interests": interests,
-                                        "possible_duplicate_of": possible},
+                                        "possible_duplicate_of": possible,
+                                        "prior_facts": prior_capture.get("lead_facts", {}),
+                                        "prior_identifiers": prior_capture.get("identifiers", [])},
                                    confidence=SOURCE_VERIFIED))
                 return
 
@@ -572,7 +600,7 @@ class Spoke14CRMPipeline:
                                 # change but an opt-out; Agent 11 confirms
                                 # nothing to the client meanwhile
                                 "frozen": ctx in self.frozen,
-                                "buyer_agreement_on_file": self.buyer_agreement.get(ctx, False),
+                                "buyer_agreement_on_file": self._agreement_on_file(ctx),
                                 "requester_identity_verified": self.identity_verified.get(ctx, False)},
                                confidence=SOURCE_VERIFIED))
             return
@@ -677,6 +705,7 @@ class Spoke14CRMPipeline:
             return
 
         if env.intent == "config.update" and ("buyer_agreement_on_file" in env.payload
+                                              or "buyer_agreement_expires_on" in env.payload
                                               or "requester_identity_verified" in env.payload):
             # The broker's signed record that a buyer representation
             # agreement is on file / the requester's identity is verified.
@@ -687,13 +716,26 @@ class Spoke14CRMPipeline:
             p = env.payload
             bad = [k for k in ("buyer_agreement_on_file", "requester_identity_verified")
                    if k in p and not isinstance(p[k], bool)]
-            if bad:
+            problems = [f"{k} must be true or false" for k in bad]
+            expires = p.get("buyer_agreement_expires_on")
+            if "buyer_agreement_expires_on" in p:
+                from datetime import date
+                try:
+                    if p.get("buyer_agreement_on_file") is not True or date.fromisoformat(expires).isoformat() != expires:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    problems.append("agreement expiration requires an on-file agreement and YYYY-MM-DD")
+            if problems:
                 self.hub.send(_env("14", "queue", "clarification.request", ctx,
                                    {"reason": "record update rejected; nothing changed",
-                                    "problems": [f"{k} must be true or false" for k in bad]}))
+                                    "problems": problems}))
                 return
             if "buyer_agreement_on_file" in p:
                 self.buyer_agreement[ctx] = p["buyer_agreement_on_file"]
+                if expires is None:
+                    self.buyer_agreement_expiry.pop(ctx, None)
+                else:
+                    self.buyer_agreement_expiry[ctx] = expires
             if "requester_identity_verified" in p:
                 self.identity_verified[ctx] = p["requester_identity_verified"]
             self._append(ctx, "config.update", env)
@@ -1094,6 +1136,7 @@ class Spoke01LeadCapture:
             if payload.get("now_iso"):
                 captured["now_iso"] = payload["now_iso"]
             self.pending[ctx] = {**captured, "raw_inputs": raw_inputs, "notes": notes,
+                                 "source_rank": CHANNEL_RANK.get(channel, 0),
                                  "property_interests": interests,
                                  "requested_at": payload.get("today"),
                                  "identifiers": _contact_identifiers(payload)}
@@ -1151,6 +1194,18 @@ class Spoke01LeadCapture:
             notes = payload.pop("notes")
             identifiers = payload.pop("identifiers", [])
             known = env.payload["known"]
+            source_rank = payload.pop("source_rank", 0)
+            lead_facts = {}
+            if not payload.get("no_nurture_entry"):
+                lead_facts.update(env.payload.get("prior_facts") or {})
+                for field in _LEAD_UPDATE_FIELDS:
+                    value = payload.get(field)
+                    prior = lead_facts.get(field)
+                    if value not in (None, "", UNKNOWN) and (prior is None or source_rank >= prior["rank"]):
+                        lead_facts[field] = {"value": value, "rank": source_rank}
+                    elif prior is not None:
+                        payload[field] = prior["value"]
+                identifiers = list(dict.fromkeys([*env.payload.get("prior_identifiers", []), *identifiers]))
             # tuple: possible duplicate identity, unconfirmed -> new context
             # + flag, never merge. Added 2026-10-11 (scene run): 14 only
             # matched the context id, so the same person arriving under a
@@ -1182,7 +1237,7 @@ class Spoke01LeadCapture:
 
             self.pending.pop(ctx, None)
             captured = {"payload": payload, "known": known, "identifiers": identifiers,
-                        "possible_duplicate_of": possible_dupes}
+                        "possible_duplicate_of": possible_dupes, "lead_facts": lead_facts}
 
             if possible_dupes:
                 # Owner decision 2026-10-11 (#3): the same phone/email already on
@@ -1225,15 +1280,16 @@ class Spoke01LeadCapture:
         # Since the day-0 nurture touch goes at once, 02 -> 03 -> 11 can
         # reach a client inside this same send; in the old order 11 found
         # no consent on record yet and blocked the touch.
+        intent = "lead.updated" if captured["known"] else "lead.captured"
         self.hub.send(_env("01", "14", "interaction.log", ctx,
-                           {"kind": "lead.captured", "duplicate": captured["known"],
+                           {"kind": intent, "duplicate": captured["known"],
+                            "lead_facts": captured.get("lead_facts", {}),
                             "identifiers": captured["identifiers"],
                             "possible_duplicate_of": captured["possible_duplicate_of"],
                             "consent": payload["consent"],
                             "property_interests": payload["property_interests"],
                             "contact": payload.get("contact")}))
-        self.hub.send(_env("01", "02", "lead.captured", ctx, payload,
-                           confidence=STATED_BY_PARTY))
+        self.hub.send(_env("01", "02", intent, ctx, payload, confidence=STATED_BY_PARTY))
 
     def _resume(self, ws, decision_payload: dict):
         """The broker's signed decision on a held possible-duplicate lead.

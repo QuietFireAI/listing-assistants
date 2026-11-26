@@ -143,7 +143,7 @@ def test_scene07_contract_to_close(run):
     # still open, decision 6, 2026-10-21) and continues on your decision
     assert any("still open" in str(e["payload"]) for e in persisted(run, "agent.status", "S7"))
     sweep = results(run, "scene07")[13]
-    assert {"agent": "16", "sweep": "post_close_milestones", "result": "sent:30"} in sweep
+    assert {"agent": "16", "sweep": "post_close_milestones", "result": "released_to_outbox:30"} in sweep
     # the client has consent on record (line 1), so the check-in actually leaves
     assert any(e["payload"]["template"] == "post_close_checkin_30day"
                for e in persisted(run, "client.message.send", "S7"))

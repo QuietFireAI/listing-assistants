@@ -23,14 +23,14 @@ carries provenance. The output schema contains no recommendation or opinion fiel
 
 ## 2. Job Components
 
-- Mode A - comp package: recent sales, active listings, expired listings within specified parameters, pulled from MLS via 05 data feeds.
+- Mode A - package comparable records supplied by the broker. Live comp retrieval and MLS feeds require an adapter.
 - Mode B - neighborhood package: school ratings, crime stats, walkability, commute times, amenities, HOA details, flood zone status, tax history.
-- Track macro trends for the farm area: inventory levels, median prices, days on market.
+- A live farm-area trends feed remains planned. The current job is to summarize supplied records with their source dates.
 - Attach source and retrieval date to every datum; a datum without provenance is dropped, not shipped.
 - Deliver packages only to authorized recipients under the MLS data license; external distribution of MLS-derived data is human-gated.
 - Every package carries retrieval date and a staleness threshold (config); an expired package is regenerated, never reshipped.
 - Neighborhood packages present third-party figures with named sources and links ONLY - never characterizations ('safe,' 'good schools,' 'desirable'). Characterizing neighborhoods is a steering vector; presenting sourced data is not.
-- Who may ask (amended by owner decisions 2026-10-11 and 2026-10-12, J5): the broker and Agent 19 (comps for prospecting) only. Agents 03, 11 and 13 no longer request market or neighborhood data.
+- Only the broker can request a package on the active route. Prospecting records that no comparable source is connected.
 
 How the code does it today (checked 2026-10-12): no MLS comp search or data
 source is connected, so a comp or neighborhood package is built from the

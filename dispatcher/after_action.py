@@ -41,17 +41,22 @@ def generate_report(events: list[dict], playbook: str, run_id: str,
     # runs' escalations as its own.) Notifications are still paired with
     # escalations over the whole log (kpi.pair_escalations), so an outcome
     # recorded without this context still answers this run's escalation.
-    run_events = [e for e in events
-                  if e.get("client_context_id") == client_context_id
-                  or e.get("envelope_id") in {s.get("envelope_id") for s in steps}]
+    step_ids = {s["envelope_id"] for s in steps if s.get("envelope_id")}
+    run_events = [
+        e for e in events
+        if (e.get("client_context_id") == client_context_id
+            or (e.get("client_context_id") is None and e.get("envelope_id") in step_ids))
+        and e.get("run_id") in (None, run_id)
+    ]
     if not run_events:
         raise ValueError(f"no audited events for run {run_id!r} - a report "
                          f"without log evidence would be fabricated")
     t0, t1 = run_events[0]["ts"], run_events[-1]["ts"]
 
     persisted = {e.get("envelope_id"): e["ts"] for e in events
-                 if e["kind"] == "envelope.persisted"}
-    acked = {e.get("envelope_id"): e["ts"] for e in events if e["kind"] == "ack"}
+                 if e["kind"] == "envelope.persisted" and e.get("envelope_id") in step_ids}
+    acked = {e["envelope_id"]: e["ts"] for e in events
+             if e["kind"] == "ack" and e.get("envelope_id") in step_ids}
 
     lines = [f"# After-Action - {playbook} run {run_id}", "",
              "## run",

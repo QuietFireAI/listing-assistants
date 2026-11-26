@@ -71,7 +71,7 @@ flowchart TB
         subgraph ROW1[" "]
             direction LR
             LEADS["<b>1 Leads</b> - find and sort new people<br/>01 Lead Capture: takes every call, form and text<br/>02 Lead Qualification: scores it, hot leads go to you<br/>03 Lead Nurture: follows up, only with consent<br/>19 Prospecting: flags expireds and FSBOs, no outreach"]
-            LISTING["<b>2 Listing</b> - put the home on the market<br/>04 Listing Description: MLS text, captions, flyers<br/>05 MLS and Listing: MLS entry, status, syndication<br/>10 Market Data: comps and area facts, no opinions<br/>12 Marketing Campaign: posts, newsletters, ads"]
+            LISTING["<b>2 Listing</b> - put the home on the market<br/>04 Listing Description: MLS text, captions, flyers<br/>05 Listing Management: local status and approved changes<br/>10 Market Data: comps and area facts, no opinions<br/>12 Marketing Campaign: posts, newsletters, ads"]
             LEADS ~~~ LISTING
         end
         subgraph ROW2[" "]
@@ -338,7 +338,7 @@ sequenceDiagram
 MCP = f"""```mermaid
 flowchart LR
     HOST["AI assistant<br/>Hermes first"] -- "five tools only" --> T["identity.status<br/>identity.describe<br/>identity.submit<br/>identity.authority<br/>identity.audit"]
-    T --> S["identity_mcp server<br/>refuses to start unless the track,<br/>the signature check and the log are intact"]
+    T --> S["identity_mcp server<br/>self-tests routing, signatures<br/>and a temporary audit log"]
     S -- "the desk's door:<br/>a private token, this computer only" --> D["your running Broker Desk"]
     D --> H{{{{"Hub"}}}}
     H --> AG["the 20 agents"]

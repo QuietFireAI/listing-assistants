@@ -34,7 +34,7 @@ flowchart LR
     I14 -- "returns the CRM record" --> A01
     IB -- "your signed settings" --> A01
     IK -- "the daily clock runs" --> A01
-    A01 -- "hands over a new lead" --> O02
+    A01 -- "hands over a new lead<br/>hands over an update to a captured lead" --> O02
     A01 -- "asks for a message to the client" --> O11
     A01 -- "logs it in the CRM<br/>looks up the CRM record" --> O14
     A01 -- "flags it for you<br/>asks you<br/>reports an integrity problem" --> OB

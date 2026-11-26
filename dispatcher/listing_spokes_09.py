@@ -273,8 +273,24 @@ class Spoke09VendorCoordination:
                                             "kind": kind, "booked_on": prior.get("booked_on")}))
                     return
 
-            booking = _env("09", "external", "vendor.schedule", ctx,
-                           {"vendor_id": vendor_id, "kind": kind})
+            appointment = payload.get("appointment_time")
+            booking_payload = {"vendor_id": vendor_id, "kind": kind}
+            if payload.get("purpose") == "vacant_watch":
+                booking_payload["purpose"] = "vacant_watch"
+            calendar = {"event": f"vendor_{kind}", "vendor_id": vendor_id, "day": today, "all_day": True}
+            if appointment is not None:
+                from .clock import appointment_time
+                appointment, confirmed = appointment_time(
+                    appointment, payload.get("timezone"), payload.get("timezone_confirmed"))
+                if not confirmed:
+                    self.hub.send(_env("09", "queue", "clarification.request", ctx,
+                                       {"reason": "vendor appointment timezone needs confirmation",
+                                        "kind": kind}))
+                    return
+                booking_payload["appointment_time"] = appointment
+                calendar.update(time=appointment, day=appointment[:10], all_day=False,
+                                timezone=payload.get("timezone"), timezone_confirmed=True)
+            booking = _env("09", "external", "vendor.schedule", ctx, booking_payload)
             self.scheduled.setdefault(ctx, {})[kind] = {
                 "vendor_id": vendor_id, "confirmed": True,
                 "booking_envelope": booking.envelope_id, "booked_on": today}
@@ -283,16 +299,7 @@ class Spoke09VendorCoordination:
                 self.hub.send(_env("09", "18", "agent.status", ctx,
                                    {"waiting_on": f"vendor_deliverable:{kind}",
                                     "since": today}))
-            # Real bug found in Agent 18's review 2026-07-16: this send
-            # never included 'day' or 'timezone_confirmed' at all - same
-            # class of gap as Agent 06's identical fix. Uses 'today' as
-            # the day value since vendor.request has no distinct future
-            # appointment-date field of its own yet (a separate, smaller
-            # gap - vendor appointments aren't currently tracked against
-            # a specific future date, only the day the request was made).
-            self.hub.send(_env("09", "18", "calendar.event", ctx,
-                               {"event": f"vendor_{kind}", "vendor_id": vendor_id,
-                                "day": today, "timezone_confirmed": True}))
+            self.hub.send(_env("09", "18", "calendar.event", ctx, calendar))
             self.hub.ingest_spoke_trace(
                 "09", env.envelope_id,
                 thought=f"vendor {vendor_id!r} ({kind}) on roster, "

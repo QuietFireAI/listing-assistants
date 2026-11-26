@@ -1,6 +1,8 @@
 # The five pillars are part of the product (dispatcher/pillar_lib/, owner
 # decision 2026-10-20) and are not installed from here.
 pytest>=8.0
+# Named office and appointment timezones on Windows, which lacks system IANA data.
+tzdata; sys_platform == "win32"
 # Ed25519 signing/verification on every authority lane - found by the
 # FIRST CI run (2026-07-18): absent from this file, 237 of 391 tests
 # fail in a clean environment because every signed-hub fixture needs it.

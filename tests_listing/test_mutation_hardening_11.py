@@ -54,6 +54,7 @@ def test_11_quiet_hours_holds_send_normal_hours_send(tmp_path):
     Kills the 153 quiet-hours `return False`."""
     s = spoke(str(tmp_path), quiet_hours=(21, 8))
     s.hub.on_turn_start()
+    s.hub.register("external", lambda env: None)
     give_consent(s.hub, "q-1", "q-2")
     # hour 23 -> quiet -> held
     result = s._send_client_message("q-1", "update", {"name": "Jo"}, hour=23)

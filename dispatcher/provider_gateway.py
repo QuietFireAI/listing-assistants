@@ -41,7 +41,12 @@ class ProviderGateway:
         if os.path.exists(self.config_path):
             try:
                 with open(self.config_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
+                    data = json.load(f)
+                    if isinstance(data, dict):
+                        return {category: {name: config for name, config in services.items()
+                                           if isinstance(config, dict)}
+                                for category, services in data.items()
+                                if isinstance(services, dict)}
             except Exception:
                 pass
         return {}
@@ -68,6 +73,15 @@ class ProviderGateway:
         # Display first 3 chars, mask middle, display last 3 chars
         return f"{s[:3]}...{s[-3:]}"
 
+    def _sanitize(self, value):
+        if isinstance(value, dict):
+            return {key: self.mask_secret(item)
+                    if any(term in key.lower() for term in ("key", "secret", "token", "password", "sid"))
+                    else self._sanitize(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self._sanitize(item) for item in value]
+        return value
+
     def get_sanitized_status(self) -> dict:
         """Returns the full provider registry status with all secret keys sanitized."""
         status = {}
@@ -78,13 +92,7 @@ class ProviderGateway:
             if isinstance(services, dict):
                 for svc_name, svc_conf in services.items():
                     if isinstance(svc_conf, dict):
-                        sanitized_conf = {}
-                        for k, v in svc_conf.items():
-                            if any(secret_term in k.lower() for secret_term in ["key", "secret", "token", "password", "sid"]):
-                                sanitized_conf[k] = self.mask_secret(v)
-                            else:
-                                sanitized_conf[k] = v
-                        status[category][svc_name] = sanitized_conf
+                        status[category][svc_name] = self._sanitize(svc_conf)
         return status
 
     def get_active_providers_count(self) -> int:
@@ -101,7 +109,7 @@ class ProviderGateway:
         """Generates a plain-text markdown onboarding summary of connected suites."""
         lines = [
             "# External Provider Gateway Status",
-            f"Active Connected Services: {self.get_active_providers_count()}",
+            f"Enabled Provider Configurations: {self.get_active_providers_count()}",
             ""
         ]
         sanitized = self.get_sanitized_status()
@@ -109,7 +117,7 @@ class ProviderGateway:
             readable_cat = cat.replace("_", " ").title()
             lines.append(f"## {readable_cat}")
             for svc_name, conf in svcs.items():
-                status_badge = "🟢 CONNECTED" if conf.get("enabled") else "⚪ UNCONFIGURED"
+                status_badge = "🟢 CONFIGURED" if conf.get("enabled") else "⚪ UNCONFIGURED"
                 lines.append(f"- **{svc_name.upper()}**: {status_badge}")
                 for k, v in conf.items():
                     if k != "enabled":

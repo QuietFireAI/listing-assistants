@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from html import escape
 import json
 import os
 import sys
@@ -25,11 +26,11 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from dispatcher.client_drawer import ClientDrawerManager
+from dispatcher.core import AuditLog, AuditLogBusy, AuditLogDamaged
 from dispatcher.persistence_sqlite import ApplianceStorage
 
 
-def compute_real_stage(files: list[dict], wait_states: list[dict]) -> tuple[str, int, str]:
+def compute_real_stage(files: list[dict], wait_states: list[dict], *, closed=False) -> tuple[str, int, str]:
     """Deterministically derives real funnel stage and active next step from actual drawer files."""
     if wait_states:
         ws = wait_states[0]
@@ -45,8 +46,10 @@ def compute_real_stage(files: list[dict], wait_states: list[dict]) -> tuple[str,
     # Filenames are the ones the agents write (dispatcher/drawer_filing.py,
     # 2026-10-12) plus the older hand-filed patterns. The stage is read off
     # which records are on file; it is not a status any agent reports.
+    if closed:
+        return "CLOSED", 6, "Closing recorded by Agent 07. Agent 16 tracks post-close check-ins."
     if has("closing_settlement", "settlement", "final_net_sheet"):
-        return "CLOSED", 6, "Settlement statement on file (Agent 08). Agent 16 runs the post-close check-ins."
+        return "IN ESCROW", 5, "Settlement document on file. Closing has not been verified on the audit record."
     if has("timeline_", "executed_contract", "escrow", "inspection", "contingency", "appraisal"):
         return "IN ESCROW", 5, "Under contract: timeline and contract documents on file (Agents 07 and 08 track the deadlines)."
     if has("description_", "active", "showing", "tour"):
@@ -65,7 +68,8 @@ def compute_real_stage(files: list[dict], wait_states: list[dict]) -> tuple[str,
 determine_client_stage = compute_real_stage
 
 
-def load_client_from_drawer(drawer_dir: str, sqlite_storage: Optional[ApplianceStorage] = None) -> Optional[dict]:
+def load_client_from_drawer(drawer_dir: str, sqlite_storage: Optional[ApplianceStorage] = None,
+                            closed_contexts=frozenset()) -> Optional[dict]:
     """Inspects a single real client drawer directory and aggregates its live state."""
     if not os.path.isdir(drawer_dir):
         return None
@@ -135,7 +139,8 @@ def load_client_from_drawer(drawer_dir: str, sqlite_storage: Optional[ApplianceS
     role = manifest.get("role") or sqlite_details.get("role") or "Unspecified"
     assigned_agent = manifest.get("assigned_human_agent") or sqlite_details.get("assigned_agent") or "00"
 
-    stage_name, stage_idx, next_step = compute_real_stage(files, wait_states)
+    stage_name, stage_idx, next_step = compute_real_stage(
+        files, wait_states, closed=client_id in closed_contexts)
 
     return {
         "client_id": client_id,
@@ -154,7 +159,7 @@ def load_client_from_drawer(drawer_dir: str, sqlite_storage: Optional[ApplianceS
     }
 
 
-def load_all_drawers(drawers_root: str, db_path: Optional[str] = None) -> list[dict]:
+def load_all_drawers(drawers_root: str, db_path: Optional[str] = None, audit_path=None) -> list[dict]:
     """Gathers all live client drawers across local directories and SQLite database."""
     clients = []
     sqlite_storage = None
@@ -167,11 +172,31 @@ def load_all_drawers(drawers_root: str, db_path: Optional[str] = None) -> list[d
             print(f"[WARN] SQLite store not used: {e}", file=sys.stderr)
             sqlite_storage = None
 
+    closed_contexts = set()
+    audit_path = audit_path or os.path.join(os.path.dirname(os.path.abspath(drawers_root)), "console-audit.jsonl")
+    if os.path.isfile(audit_path):
+        try:
+            audit = AuditLog.reader(audit_path)
+            with audit._guard(shared=True):
+                chain = audit._verify_chain()
+                events = audit._read() if chain["ok"] else []
+            if not chain["ok"]:
+                print("[WARN] No closing status verified from the damaged audit log", file=sys.stderr)
+            acked = {entry["envelope_id"] for entry in events
+                     if entry["kind"] == "ack" and entry.get("envelope_id")}
+            closed_contexts = {entry.get("client_context_id") for entry in events
+                               if entry["kind"] == "envelope.persisted"
+                               and entry.get("from_agent") == "07" and entry.get("to_agent") == "14"
+                               and entry.get("intent") == "transaction.closed"
+                               and entry.get("envelope_id") in acked}
+        except (AuditLogBusy, AuditLogDamaged, OSError) as exc:
+            print(f"[WARN] No closing status verified from the audit log: {exc}", file=sys.stderr)
+
     if os.path.exists(drawers_root):
         for entry in sorted(os.listdir(drawers_root)):
             drawer_dir = os.path.join(drawers_root, entry)
             if os.path.isdir(drawer_dir):
-                client = load_client_from_drawer(drawer_dir, sqlite_storage)
+                client = load_client_from_drawer(drawer_dir, sqlite_storage, closed_contexts)
                 if client:
                     clients.append(client)
 
@@ -234,6 +259,9 @@ def render_terminal_dashboard(clients: list[dict]):
 
 
 def render_html_dashboard(clients: list[dict], out_path: str = "dashboard.html"):
+    def safe(value):
+        return escape(str(value if value is not None else ""), quote=True)
+
     cards_html = []
     total_clients = len(clients)
     active_count = sum(1 for c in clients if c["stage_name"] not in ("CLOSED", "ACTION REQUIRED"))
@@ -252,10 +280,10 @@ def render_html_dashboard(clients: list[dict], out_path: str = "dashboard.html")
             alert_banner = f"""
             <div style="background:#fff5f5; border-left:4px solid #e53e3e; padding:12px 16px; margin:14px 0; border-radius:4px;">
                 <strong style="color:#c53030; font-size:14px;">⚠️ Decision Call Required:</strong>
-                <p style="margin:4px 0 0 0; color:#4a5568; font-size:13px;">{w.get('reason')}</p>
+                <p style="margin:4px 0 0 0; color:#4a5568; font-size:13px;">{safe(w.get('reason'))}</p>
                 <div style="margin-top:6px; font-size:12px; color:#718096;">
-                    <span>Wait ID: <code>{w.get('wait_id')}</code></span> &bull; 
-                    <span>Action: <strong>{w.get('required_decision')}</strong></span>
+                    <span>Wait ID: <code>{safe(w.get('wait_id'))}</code></span> &bull;
+                    <span>Action: <strong>{safe(w.get('required_decision'))}</strong></span>
                 </div>
             </div>
             """
@@ -265,7 +293,7 @@ def render_html_dashboard(clients: list[dict], out_path: str = "dashboard.html")
             fname = f.get("filename", "")
             cat = f.get("category", "")
             sz = f.get("size_bytes", 0)
-            file_items.append(f"<li><code>{cat}/{fname}</code> <small>({sz} bytes)</small></li>")
+            file_items.append(f"<li><code>{safe(cat)}/{safe(fname)}</code> <small>({safe(sz)} bytes)</small></li>")
 
         files_html = f"<ul style='margin:6px 0; padding-left:18px; font-size:12px; color:#4a5568;'>{''.join(file_items)}</ul>" if file_items else "<em style='font-size:12px; color:#a0aec0;'>No files uploaded yet</em>"
 
@@ -273,10 +301,10 @@ def render_html_dashboard(clients: list[dict], out_path: str = "dashboard.html")
         <div class="client-card">
             <div class="client-header">
                 <div>
-                    <h2 class="client-title">{c['client_name']}</h2>
-                    <span class="client-prop">📍 {c['property_address']} &bull; <strong>{c['role']}</strong></span>
+                    <h2 class="client-title">{safe(c['client_name'])}</h2>
+                    <span class="client-prop">📍 {safe(c['property_address'])} &bull; <strong>{safe(c['role'])}</strong></span>
                 </div>
-                <span class="stage-badge" style="background:{badge_bg};">{c['stage_name']}</span>
+                <span class="stage-badge" style="background:{badge_bg};">{safe(c['stage_name'])}</span>
             </div>
             
             <div class="progress-wrap">
@@ -287,16 +315,16 @@ def render_html_dashboard(clients: list[dict], out_path: str = "dashboard.html")
 
             <div class="info-row">
                 <span class="info-label">Active Next Step:</span>
-                <span class="info-val"><strong>{c['next_step']}</strong></span>
+                <span class="info-val"><strong>{safe(c['next_step'])}</strong></span>
             </div>
             <div class="info-row">
                 <span class="info-label">Vault Storage:</span>
-                <span class="info-val"><code>{c['drawer_path']}</code></span>
+                <span class="info-val"><code>{safe(c['drawer_path'])}</code></span>
             </div>
             <div class="info-row">
                 <span class="info-label">Vault Inventory:</span>
                 <div class="info-val">
-                    <div><strong>{c['total_files']} files on file</strong> (SHA-256 recorded per file; one drawer per client; not encrypted)</div>
+                    <div><strong>{safe(c['total_files'])} files on file</strong> (SHA-256 recorded per file; one drawer per client; not encrypted)</div>
                     {files_html}
                 </div>
             </div>

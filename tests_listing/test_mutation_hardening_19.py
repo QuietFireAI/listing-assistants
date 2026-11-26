@@ -67,8 +67,8 @@ def test_19_dnc_contact_suppressed_clean_contact_not(tmp_path):
                                "source": "approved_src", "status": "new",
                                "today": "2026-08-10"},  # no owner_contact
                       provenance={"source": "external"}))
-    assert s.opportunities["L3"]["dnc_status"] == "not_on_dnc", \
-        "a record with no contact must be not_on_dnc (kills the else-False flip)"
+    assert s.opportunities["L3"]["dnc_status"] == "not_checked", \
+        "a record with no contact has no evidence of a DNC check"
 
 
 # ------------------------------------------------------------ 242/245

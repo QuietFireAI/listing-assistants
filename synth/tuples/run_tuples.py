@@ -48,6 +48,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import glob
+import hashlib
 import json
 import os
 import shutil
@@ -175,12 +176,21 @@ def check(entries, idx, c):
     order: the first entry this line matches must come before the first
     entry its "then" line matches, and both must be there."""
     hits = _hits(entries, idx, c)
+    if c.get("acknowledged"):
+        acked = {e.get("envelope_id") for e in entries if e.get("kind") == "ack"}
+        hits = [i for i in hits if entries[i].get("envelope_id") in acked]
     if c.get("absent"):
         return not hits, len(hits)
     ok = len(hits) == c["count"] if "count" in c else bool(hits)
     if ok and c.get("then"):
         later = _hits(entries, idx, c["then"])
-        ok = bool(later) and hits[0] < later[0]
+        if c.get("same_envelope"):
+            earlier = hits[0]
+            envelope_id = entries[earlier].get("envelope_id")
+            ok = bool(envelope_id) and any(i > earlier and entries[i].get("envelope_id") == envelope_id
+                                           for i in later)
+        else:
+            ok = bool(later) and hits[0] < later[0]
     return ok, len(hits)
 
 
@@ -230,6 +240,9 @@ def run_one(spec, template, workdir):
     hpath = os.path.join(state, "harness.jsonl")
     if os.path.exists(hpath):   # the harness's own observations, kind "harness.*"
         entries += [json.loads(ln) for ln in open(hpath, encoding="utf-8")]
+    if spec.get("agent") == "PLAYBOOK":
+        entries.append({"kind": "harness.session_integrity",
+                        "chain_ok": (summary.get("chain") or {}).get("ok") is True})
     idx = ctx_index(entries)
     failed, checks = [], []
     for c in spec.get("expect", []):
@@ -239,11 +252,28 @@ def run_one(spec, template, workdir):
             failed.append({"check": c, "found": n})
     start_context = next((c.get("ctx") for c in spec.get("expect", [])
                           if c["kind"] == "playbook.started"), None)
-    if spec.get("agent") == "PLAYBOOK" and not completed_run_ids(entries, spec["id"], start_context):
-        lifecycle = {"kind": "playbook lifecycle", "says": "One run starts, completes and writes its report"}
-        failure = {"check": lifecycle, "found": 0}
-        failed.append(failure)
-        checks.append({**failure, "ok": False})
+    if spec.get("agent") == "PLAYBOOK":
+        run_ids = completed_run_ids(entries, spec["id"], start_context)
+        reports = [e for e in entries if e["kind"] == "after_action.written" and e.get("run_id") in run_ids]
+        verified = 0
+        for report in reports:
+            try:
+                report_path = os.path.realpath(report["path"])
+                if not os.path.isabs(report["path"]) or not os.path.isabs(state):
+                    continue
+                if os.path.commonpath([report_path, os.path.realpath(state)]) != os.path.realpath(state):
+                    continue
+                with open(report_path, encoding="utf-8") as stream:
+                    digest = hashlib.sha256(stream.read().encode("utf-8")).hexdigest()
+                verified += digest == report.get("sha256")
+            except (OSError, UnicodeError, ValueError, KeyError):
+                continue
+        if not verified or not summary.get("chain", {}).get("ok"):
+            proof = {"kind": "playbook lifecycle",
+                     "says": "One run starts, completes and writes a verified report on an intact audit chain"}
+            failure = {"check": proof, "found": verified}
+            failed.append(failure)
+            checks.append({**failure, "ok": False})
     errors = summary.get("errors", 0)
     if failed:
         return {"id": spec["id"], "result": "VARIANCE", "failed": failed, "errors": errors,
@@ -327,8 +357,12 @@ def how_of(c):
     if c.get("absent"):
         return f"no {what[2:] if what.startswith('a ') else what}{tail}"
     text = f"exactly {c['count']} x {what}{tail}" if "count" in c else f"{what}{tail}"
+    if c.get("acknowledged"):
+        text += " with a hub acknowledgement"
     if c.get("then"):
         text += "; and before the first " + how_of(c["then"])
+        if c.get("same_envelope"):
+            text += " for the same envelope"
     return text
 
 
@@ -387,7 +421,8 @@ def criteria_text(specs, results=None, tuple_results=None):
            "  things the product does not do. They are named; they are gaps in the product, not in the checking.",
            "- **PARTLY VERIFIED**: every line holds; parts of the success statement are not shown by any run (named).",
            "- **FAILED**: a line does not hold.", "",
-           "Nothing here was run against a live MLS, a live ad platform or real clients.", "",
+           "This report covers synthetic runs. Released means recorded in the local Outbox. "
+           "External delivery, MLS updates, and platform confirmation require separate evidence.", "",
            "| Playbook | Owner's sign-off of the run table | Status | Checked by this run | Checked by another run | Not built | Not shown | Needs an outside system | Gates not reached |",
            "|---|---|---|---|---|---|---|---|---|"]
     body = []

@@ -559,6 +559,7 @@ sequenceDiagram
     participant A17 as 17 Compliance and Fair Housing
     participant A19 as 19 Prospecting
     participant A10 as 10 Market Data
+    participant X as Outside world
     B->>A07: your signed settings
     A07->>A18: warns that a deadline is near
     A07->>A11: asks for a message to the client
@@ -567,6 +568,7 @@ sequenceDiagram
     A07->>A14: reports the deal closed
     A07->>A15: reports the deal closed
     B->>A16: your signed settings
+    B->>A14: your signed settings
     K->>A01: the daily clock runs
     K->>A03: the daily clock runs
     K->>A05: the daily clock runs
@@ -578,7 +580,8 @@ sequenceDiagram
     K->>A14: the daily clock runs
     K->>A16: the daily clock runs
     A16->>A11: asks for a message to the client
-    A11->>B: asks you - client messages are not being sent - no consent on record...
+    A11->>X: sends the client a message
+    A11->>A16: reports the outcome of a requested touch
     K->>A17: the daily clock runs
     K->>A18: the daily clock runs
     A18->>A14: asks for its part of the morning briefing

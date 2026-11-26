@@ -41,6 +41,8 @@ Start with **ListingAssistants Playbook Show**. It opens on
 `http://127.0.0.1:8766`. The regular Broker Desk opens on
 `http://127.0.0.1:8765` and starts with an empty office. If a browser
 does not open, visit the address manually while the launcher is running.
+Use [Demo readiness](docs/DEMO_READINESS.md) for the first three walkthroughs
+and the evidence to check in each one.
 
 Close the Broker Desk and Playbook Show before updating.
 Review the version you intend to install before rerunning the installer.
@@ -48,7 +50,9 @@ It replaces the application and Python environment, keeps `state\` and
 attests the new installation with your key. Keep your reviewed office
 configuration outside the `app/` folder and point the Desk at it with
 `--config-dir`. The update replaces files under `app/`, including any
-configuration saved there. To remove everything, delete the
+configuration saved there. An interrupted update can require reinstalling
+the previous version because the installer has no automatic rollback.
+To remove everything, delete the
 folder and the two shortcuts. Nothing reaches the outside world yet: client
 messages, vendor bookings and ads stop in the desk's Outbox, marked not sent.
 
@@ -146,7 +150,7 @@ One listing, on the real hub, with real signatures and the real audit log:
 * Act 1: signed listing authorization; photography ordered from the vetted roster. The price is yours.
 * Act 2: photos delivered; Agent 04 drafts from property facts and Agent 17 reviews every asset.
 * Act 3: a steering phrase is flagged and never released; marketing stops on flagged copy.
-* Act 4: clean assets approved; MLS active is live-verified, Clear Cooperation satisfied, campaign published.
+* Act 4: clean assets approved, local active status recorded, and the campaign held for signed release to the synthetic Outbox.
 * Act 5: a pricing question goes to the legal-line queue; no agent answers it.
 * Act 6: the audit chain is verified.
 

@@ -528,7 +528,7 @@ class ReadModel:
                     "ctx": e["client_context_id"], "name": p.get("name"),
                     "channel": p.get("channel"), "at": e.get("ts"),
                     "tier": None, "hot_since": None, "sla_s": None, "captured": False})
-            elif k == "envelope.persisted" and e.get("intent") == "lead.captured":
+            elif k == "envelope.persisted" and e.get("intent") in ("lead.captured", "lead.updated"):
                 if e["client_context_id"] in leads:
                     leads[e["client_context_id"]]["captured"] = True
             elif k == "escalation.raised" and e.get("queue") == "escalation.hot_lead":

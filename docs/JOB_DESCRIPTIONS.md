@@ -34,7 +34,7 @@ flowchart TB
         subgraph ROW1[" "]
             direction LR
             LEADS["<b>1 Leads</b> - find and sort new people<br/>01 Lead Capture: takes every call, form and text<br/>02 Lead Qualification: scores it, hot leads go to you<br/>03 Lead Nurture: follows up, only with consent<br/>19 Prospecting: flags expireds and FSBOs, no outreach"]
-            LISTING["<b>2 Listing</b> - put the home on the market<br/>04 Listing Description: MLS text, captions, flyers<br/>05 MLS and Listing: MLS entry, status, syndication<br/>10 Market Data: comps and area facts, no opinions<br/>12 Marketing Campaign: posts, newsletters, ads"]
+            LISTING["<b>2 Listing</b> - put the home on the market<br/>04 Listing Description: MLS text, captions, flyers<br/>05 Listing Management: local status and approved changes<br/>10 Market Data: comps and area facts, no opinions<br/>12 Marketing Campaign: posts, newsletters, ads"]
             LEADS ~~~ LISTING
         end
         subgraph ROW2[" "]
@@ -72,8 +72,9 @@ flowchart TB
 Agent 00 is the dispatcher: the hub process that validates, routes and logs
 every message. It is software, not a person. The human broker is the
 principal the swarm serves and the only holder of signing authority.
-Agents 01-20 are deterministic Python rule engines (`dispatcher/listing_spokes*.py`);
-none of them calls a language model.
+Agents 01–20 use Python rules by default. Agent 04 can use optional
+model drafting on the broker's signed configuration and passed checkpoint.
+Agent 17 still reviews the resulting draft.
 
 | ID | Agent | Source |
 |---|---|---|
@@ -194,9 +195,8 @@ Specified above, not yet in the code (checked against `dispatcher/hub.py`,
 - Audit log at rest: plain JSON lines, hash-chained and verifiable
   (`console.py verify`), not encrypted. Access and retention are set by the
   operator's machine, not by the hub.
-- Unwritable log: an append failure stops that envelope (no ack, no
-  sequence, not marked as seen, so a retry of it goes through); the hub does
-  not switch itself off for all traffic.
+- An audit append or queue-write failure that escapes dispatch halts the hub.
+  The hub refuses later envelopes and raises a system-halt alert.
 - Throughput: one hub delivers one envelope at a time (owner decision J10,
   2026-10-12). Separate offices run side by side with one hub each.
 
@@ -204,7 +204,7 @@ Specified above, not yet in the code (checked against `dispatcher/hub.py`,
 
 **Type:** Intake / front-of-funnel
 **Summary:** Front-of-funnel intake. Use when handling inbound calls, web forms, or texts from prospects to capture name, contact info, property interest, timeline, budget, and pre-approval status into a structured lead object.
-**Sends:** agent.status, client.message.request, interaction.log, lead.captured, record.request
+**Sends:** agent.status, client.message.request, interaction.log, lead.captured, lead.updated, record.request
 **Receives:** clock.tick, lead.inbound, lead.signal, listing.data, record.response
 **Predeliberated tuples:** 16 (see 01-lead-capture/DECISIONS.md)
 **Picture:** who it works with, in [01-lead-capture](../01-lead-capture/README.md)
@@ -220,7 +220,8 @@ This agent does not qualify, score, nurture, or advise. It captures.
   Agent 20. No phone, web-form or text connector ships in this build; a
   connected system (or the console) sends the envelope.
 - Capture, at minimum: prospect name and contact info; property interest (address, listing ID, or criteria); timeline to transact; budget range; pre-approval status (yes / no / unknown - never inferred).
-- Emit a structured lead object to the Dispatcher (`lead.captured`).
+- Emit `lead.captured` for first capture and `lead.updated` for later facts
+  on the same lead. Keep the broker review for a potential cross-context duplicate.
 - If a field cannot be captured, it stays empty (null; pre-approval is `unknown`) - never estimated, never filled from a prior lead. A low-confidence call transcript empties name, timeline, budget and pre-approval.
 - Capture communication consent at first contact: express opt-in status for text, call, and email, recorded verbatim in the lead object - downstream agents (03, 11, 16) may not message without it. TCPA/CAN-SPAM exposure is liability, not paperwork. In the code (checked 2026-10-12): 03 sends nothing without a "yes" on some channel; 11 sends nothing to a client without a "yes" on some channel at 14 (owner decision 2026-10-12); 16 also follows the opt-out flag on its own client list.
 - On every inbound with contact info, query CRM via `record.request` before creating a new lead object - dedupe against existing contexts; never merge identities without confirmation.
@@ -236,7 +237,7 @@ Nothing in a lead object is ever `source_verified` at capture time.
 **Type:** Scoring / triage
 **Summary:** Lead scoring and triage. Use when a captured lead needs readiness scoring on timeline, financing, and motivation, a priority tier assignment, tire-kicker archiving, or hot-lead flagging for human handoff.
 **Sends:** agent.status, interaction.log, lead.nurture
-**Receives:** lead.captured, lead.rescored
+**Receives:** lead.captured, lead.rescored, lead.updated
 **Predeliberated tuples:** 16 (see 02-lead-qualification/DECISIONS.md)
 **Picture:** who it works with, in [02-lead-qualification](../02-lead-qualification/README.md)
 
@@ -247,6 +248,8 @@ Nurture, dead leads to archive. This agent scores; it does not advise or sell.
 ### Job components
 - Score inbound leads on readiness: timeline, financing status, motivation level.
 - Assign a priority tier to each lead; record the scoring inputs alongside the tier.
+- Re-score updated facts on a known lead. If a hot-lead escalation is already
+  open, record the update for the broker and keep the existing escalation.
 - Weed out tire-kickers (archive with reason, never delete).
 - Flag hot leads for immediate human handoff (`escalation.hot_lead`). Owner decision 2026-10-27: a hot lead the broker may not contact (on the Do Not Call list, or no channel with consent "yes") is still alerted, marked `do_not_contact` with the reason and no call window.
 - Re-score leads returned by Nurture (03) when behavioral signals change.
@@ -317,9 +320,9 @@ syndication, photo management, days-on-market tracking. It executes decisions; i
 never makes pricing decisions.
 
 ### Job components
-- Enter and maintain listing data in MLS systems.
+- Maintain the local listing record from broker authorization. The broker enters and checks the live listing manually.
 - Execute status changes (active, pending, sold, withdrawn, expired; expired added 2026-10-28, owner decision D-A9) and track days-on-market.
-- Syndicate feeds to Zillow, Realtor.com, and Redfin; verify syndication landed (check the live listing, not the push log).
+- Live syndication and verification on listing portals require separate adapters.
 - Manage photo ordering and uploads (vendor scheduling via 09).
 - Execute price adjustments ONLY when the envelope carries explicit human authorization with the authorizing identity in provenance.
 - Execute status changes within MLS-mandated reporting windows (human-supplied config per MLS).
@@ -391,10 +394,10 @@ deadline. Boundary with Document Collection (08): this agent owns the timeline;
 ### Job components
 - Track offer status pre-acceptance: submitted, countered, expired, response deadlines.
 - Track every post-acceptance deadline: inspection, appraisal, financing contingency, title commitment, HOA doc delivery, repair negotiations, closing date coordination.
-- Send alerts (via 11 and 18) when deadlines approach; alert lead time is configuration, not judgment.
+- Record broker-entered dates with Agent 18 and issue due-date and overdue alerts. Agent 08 has a separate advance seller-disclosure warning.
 - Request required documents from Document Collection (08); consume its status reports.
 - Report a deadline as satisfied only when the satisfying artifact or confirmation is on file - never from a party's verbal assurance alone (record assurance as `stated_by_party`).
-- Deadline arithmetic (calendar vs. business days, holiday sets, time zones) follows human-supplied config per contract template; a date calculable two ways is a `clarification.request`.
+- Use the dates the broker supplies and track signed amendments. Computing dates from contract terms, holidays or business days remains manual.
 - Seller disclosure is a document milestone (amended 2026-10-12, J4): its deadline goes to 08 with the document request, and 08 warns ahead of it.
 - File each loaded timeline in the client's drawer (`timeline`) (added 2026-10-12).
 
@@ -485,14 +488,14 @@ carries provenance. The output schema contains no recommendation or opinion fiel
  -  the absence is deliberate and structural.
 
 ### Job components
-- Mode A - comp package: recent sales, active listings, expired listings within specified parameters, pulled from MLS via 05 data feeds.
+- Mode A - package comparable records supplied by the broker. Live comp retrieval and MLS feeds require an adapter.
 - Mode B - neighborhood package: school ratings, crime stats, walkability, commute times, amenities, HOA details, flood zone status, tax history.
-- Track macro trends for the farm area: inventory levels, median prices, days on market.
+- A live farm-area trends feed remains planned. The current job is to summarize supplied records with their source dates.
 - Attach source and retrieval date to every datum; a datum without provenance is dropped, not shipped.
 - Deliver packages only to authorized recipients under the MLS data license; external distribution of MLS-derived data is human-gated.
 - Every package carries retrieval date and a staleness threshold (config); an expired package is regenerated, never reshipped.
 - Neighborhood packages present third-party figures with named sources and links ONLY - never characterizations ('safe,' 'good schools,' 'desirable'). Characterizing neighborhoods is a steering vector; presenting sourced data is not.
-- Who may ask (amended by owner decisions 2026-10-11 and 2026-10-12, J5): the broker and Agent 19 (comps for prospecting) only. Agents 03, 11 and 13 no longer request market or neighborhood data.
+- Only the broker can request a package on the active route. Prospecting records that no comparable source is connected.
 
 How the code does it today (checked 2026-10-12): no MLS comp search or data
 source is connected, so a comp or neighborhood package is built from the
@@ -508,7 +511,7 @@ the supplied data would pass through.
 
 **Type:** Client-facing messaging
 **Summary:** Routine client messaging. Use for delivering scheduling and milestone updates and the broker-approved weekly seller report to clients and routing their replies; escalates all advice-seeking immediately.
-**Sends:** agent.status, client.message.not_sent, client.message.send, document.submission, interaction.log, lead.reply, record.request, showing.feedback_response, showing.no_show, showing.request
+**Sends:** agent.status, client.message.not_sent, client.message.outcome, client.message.send, document.submission, interaction.log, lead.reply, record.request, showing.feedback_response, showing.no_show, showing.request
 **Receives:** client.message.request, client.reply, clock.tick, deadline.alert, record.response, status.update
 **Predeliberated tuples:** 14 (see 11-client-communication/DECISIONS.md)
 **Picture:** who it works with, in [11-client-communication](../11-client-communication/README.md)
@@ -621,7 +624,7 @@ not message clients.
 - Consent and opt-out flags are authoritative HERE: stored per contact, propagated to 03, 11, and 16 same-day on change, and served on `record.request`; no agent may message contrary to these flags.
 - Property access custody (P19, amended 2026-10-12): keep the broker-signed access grants (party, window end, custody reference - never the code or key) and flag once any window that has ended without the broker closing it.
 - Client drawers (amended 2026-10-12): file a copy of every CRM entry into the client's drawer; a filing that fails is recorded and held for the broker.
-- Broker-signed record updates: `consent_record` (the client's consent per channel - call, text, email - for a client who did not come in as a lead; a channel the client opted out of stays "no" unless the record says the client reconfirmed; added 2026-10-12), `client_dates` (date triggers), `buyer_agreement_on_file`, `requester_identity_verified`, access grants and closings, `release_record_freeze`, `delete_record` (a deletion or retention request goes to the broker on the legal line).
+- Broker-signed record updates: `consent_record` (the client's consent per channel - call, text, email - for a client who did not come in as a lead; a channel the client opted out of stays "no" unless the record says the client reconfirmed; added 2026-10-12), `client_dates` (date triggers), `buyer_agreement_on_file` with optional `buyer_agreement_expires_on`, `requester_identity_verified`, access grants and closings, `release_record_freeze`, `delete_record` (a deletion or retention request goes to the broker on the legal line).
 - End-of-day report to the broker on request (`eod_report`, through the daily clock).
 
 How the code does it today (checked 2026-10-12): consent and opt-out flags are
@@ -667,7 +670,7 @@ connected.
 **Type:** Post-close relationship & referral (merged: After-Close Nurture + Referral Agent)
 **Summary:** Post-close relationship and referrals. Use for 30/90/365 check-ins, home anniversary and maintenance touches, refinance rate alerts, periodic referral solicitation, review requests, and birthday and holiday greetings per the supplied client list.
 **Sends:** agent.status, client.message.request, content.review, interaction.log, lead.captured
-**Receives:** clock.tick, content.verdict, date.trigger, lead.reply, transaction.closed
+**Receives:** client.message.outcome, clock.tick, content.verdict, date.trigger, lead.reply, transaction.closed
 **Predeliberated tuples:** 10 (see 16-after-close-referral/DECISIONS.md)
 **Picture:** who it works with, in [16-after-close-referral](../16-after-close-referral/README.md)
 
@@ -679,7 +682,8 @@ greetings. Operates strictly from the human-supplied client list; CRM (14) emits
 the date triggers, this agent executes the greetings.
 
 ### Job components
-- Execute check-ins at 30, 90, and 365 days post-close.
+- Request check-ins at 30, 90, and 365 days post-close. Track each request
+  through a hold, block, or acknowledged release to the local Outbox.
 - Send home anniversary reminders and maintenance tips.
 - Send refinance trigger alerts when rates drop - rate facts from a provenance-carrying source only, and the alert states the fact, never advice ("rates dropped to X" not "you should refinance").
 - Solicit referrals on a periodic cadence per the supplied client list.
@@ -687,8 +691,9 @@ the date triggers, this agent executes the greetings.
 - Solicit reviews and testimonials post-close.
 - Check consent/opt-out flags before every touch; opt-out halts all touches for that contact. In the code this agent checks the `opt_out` flag on its own client list (set by the broker's signed setting); every touch goes through Agent 11, which also sends nothing to a client without a "yes" on some channel at 14.
 
-How the code does it today (checked 2026-10-12): the daily clock sends the 30,
-90 and 365-day check-ins from the close date; greetings and anniversaries come
+The daily clock requests the 30-, 90-, and 365-day check-ins from the close
+date. Agent 11 keeps quiet-hours requests pending and checks consent again
+before releasing them. Greetings and anniversaries come
 from 14's `date.trigger`. The broker drives the rest with signed settings -
 `client_list_entry`, `refi_rate_alert` (with its source), `referral_solicitation_due`,
 `review_request_due`, `opt_out`, `reinstate_contact`, `contact_bounced`,
@@ -716,10 +721,10 @@ makes the validator an author, and an author cannot be its own guardrail.
 ### Job components
 - Review all submitted outbound content (listings, ads, emails, sequences, criteria language) for fair housing compliance.
 - Flag prohibited language and inadvertent steering language, citing the specific phrase and the specific rule.
-- Verify required disclosures are present for the content type.
+- Apply the signed language rules and configured brokerage-identification checks. Disclosure completeness remains a broker review.
 - Return verdicts: `approved` or `flagged` with itemized findings - never a rewrite, never a softened summary of findings.
 - Maintain the prohibited-language ruleset as human-supplied configuration; the agent applies the ruleset, it does not author it.
-- Every verdict records the ruleset version applied; verdicts are reproducible against that version.
+- Every verdict records the ruleset version applied. Flagged seller copy is a separate review-only report and has no release verdict.
 - Operate within a configured turnaround SLA so the guardrail does not become the bottleneck; SLA breach = alert, not silent queue growth.
 
 How the code does it today (checked 2026-10-12): the ruleset arrives as a signed

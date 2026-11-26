@@ -148,7 +148,36 @@ def _human_gates(hub) -> None:
         return res
 
     def release_disclosure(auth):
-        res = release(auth)
+        with hub._lock:
+            hold_id = auth.payload.get("held_envelope_id")
+            held = hub._absolute_holds.get(hold_id) if isinstance(hold_id, str) else None
+            if held is not None:
+                vacant = (held.intent == "vendor.schedule" and
+                          held.payload.get("purpose") == "vacant_watch")
+                campaign = (held.intent == "campaign.publish"
+                            and held.payload.get("action") != "halt")
+                if vacant or campaign:
+                    rejected, _ = hub._check_disclosure_key(auth, "release")
+                    if rejected is not None:
+                        return rejected
+                    for entry in reversed(hub.audit.read()):
+                        if entry.get("kind") == "absolute_signal.hold" and entry.get("envelope_id") == hold_id:
+                            break
+                        if (entry.get("kind") != "envelope.persisted" or entry.get("from_agent") != "05"
+                                or entry.get("client_context_id") != held.client_context_id):
+                            continue
+                        payload = entry.get("payload") or {}
+                        if (vacant and entry.get("intent") == "interaction.log"
+                                and payload.get("kind") == "vacant_watch_ended"):
+                            return hub._reject(auth, "Vacant watch ended after this request. Decline the obsolete booking.")
+                        if campaign and entry.get("intent") == "status.update" and entry.get("to_agent") == "12":
+                            from .listing_spokes_12 import _mentions_amount
+                            prior = payload.get("prior_price")
+                            if ((prior is not None and _mentions_amount(held.payload.get("content"), prior))
+                                    or (held.payload.get("source") == "04_asset"
+                                        and payload.get("status") not in (None, "active"))):
+                                return hub._reject(auth, "The listing changed after this ad was held. Decline or replace it.")
+            res = release(auth)
         if isinstance(res, dict) and res.get("status") != "reject":
             hub.manners.phase_gate(f"human release of {auth.payload.get('held_envelope_id')}")
         return res

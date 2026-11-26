@@ -90,23 +90,22 @@ python3 tools/run_demo.py
 | 3 - Fair housing | A steering phrase in the data is FLAGGED and never markets. | `did the flagged phrase EVER reach a marketing release? False` |
 | 4 - **The Absolute Signal** | Campaign to the public HOLDS, human signs a release, THEN it publishes. | `held by the Absolute Signal: True` → `auto-published without a human? False` → `human signs a release` → `NOW campaign published: True` |
 | 5 - Pricing question | Any price question routes to a human, never answered by an agent. | `did any agent ANSWER the price question? False` |
-| 6 - The chain | Every event hash-linked; tamper is detectable. | `verify_chain(): ok=True … dead letters: 0` |
+| 6 - The chain | The local hash chain verifies the entries present in the demo log. | `verify_chain(): ok=True … dead letters: 0` |
 
 After the demo, three optional checks you can show on screen:
 
 | Check | Command | What it shows |
 |---|---|---|
 | Daily clock | `python3 tools/run_sweeps.py` | each agent's `clock.tick` delivered through the hub, on the console's audit log and saved state; one JSON line per check |
-| Audit chain | `python3 tools/console.py verify` | `"chain": {"ok": true, ...}` for the console's log |
-| Client funnel page | `python3 tools/dashboard.py --html` | the drawers under `drawers/` and their funnel stage; empty, because the agents do not file into drawers yet |
+| Audit chain | `python3 tools/console.py verify` | Chain status for the console log and an anchor for separate retention |
+| Client funnel page | `python3 tools/dashboard.py --html` | Drawers and stages under `console-state/drawers/` by default. Use `--drawers` for another office. Active synthetic drawers show the artifacts filed by the scenario. |
 
 **The single strongest moment for the camera is Act 4.** Pause there. It shows the
 lock holding, the human's key turning, and only then the action completing. That is
 the whole product in five lines.
 
-**To prove the chain claim live (great B-roll):** open the audit log the demo prints
-(`log file: /tmp/…/audit.jsonl`), change one character in any line, re-run
-`verify_chain()` on it - it names the broken line. "Not trust us. Check us."
+To check for removed entries at the end of the console log, save its anchor
+separately and run `python3 tools/console.py verify --anchor '<saved anchor JSON>'`.
 
 ---
 

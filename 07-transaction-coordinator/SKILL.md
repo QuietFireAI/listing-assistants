@@ -24,10 +24,10 @@ deadline. Boundary with Document Collection (08): this agent owns the timeline;
 
 - Track offer status pre-acceptance: submitted, countered, expired, response deadlines.
 - Track every post-acceptance deadline: inspection, appraisal, financing contingency, title commitment, HOA doc delivery, repair negotiations, closing date coordination.
-- Send alerts (via 11 and 18) when deadlines approach; alert lead time is configuration, not judgment.
+- Record broker-entered dates with Agent 18 and issue due-date and overdue alerts. Agent 08 has a separate advance seller-disclosure warning.
 - Request required documents from Document Collection (08); consume its status reports.
 - Report a deadline as satisfied only when the satisfying artifact or confirmation is on file - never from a party's verbal assurance alone (record assurance as `stated_by_party`).
-- Deadline arithmetic (calendar vs. business days, holiday sets, time zones) follows human-supplied config per contract template; a date calculable two ways is a `clarification.request`.
+- Use the dates the broker supplies and track signed amendments. Computing dates from contract terms, holidays or business days remains manual.
 - Seller disclosure is a document milestone (amended 2026-10-12, J4): its deadline goes to 08 with the document request, and 08 warns ahead of it.
 - File each loaded timeline in the client's drawer (`timeline`) (added 2026-10-12).
 

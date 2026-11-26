@@ -81,6 +81,13 @@ file by hand from now on.
 
 ---
 
+## Scope for testing and demonstrations
+
+[Demo readiness](DEMO_READINESS.md) describes the verified paths and the
+broker's manual steps. Historical step tables include planned actions.
+Live platform actions and unbuilt tasks belong on the backlog, including
+open-house promotion, offer-document chasing and access-code rotation.
+
 ## Playbook P01 - New Listing Onboarding
 
 **Summary:** Swarm deployment playbook: signed listing agreement to live, marketed listing. Deploys agents 04, 05, 06, 09, 11, 12, 13, 14, 17, 18 in three gated phases. Use when a new listing agreement is executed and the human authorizes go-to-market.
@@ -103,7 +110,7 @@ starts; no step below produces or modifies it.
 ## Playbook P02 - Price Adjustment
 
 **Summary:** Swarm deployment: human-decided price change to updated, re-marketed listing. Agents 04, 05, 10, 11, 12, 17. Use when the human has decided (or is deciding) a list price change.
-**Agents touched (from step tables):** 04, 05, 10, 11, 12, 14, 17
+**Primary roles for this run:** 05 records the signed change, 12 checks held advertising, 13 updates buyer matching, and 11 and 14 handle updates and the record.
 
 ### Trigger
 The human submits a SIGNED `listing.change.authorized` envelope with the new price. The price decision itself is fiduciary and human-only; this playbook surrounds it, never makes it. Owner decision 3 (2026-10-21): a request for comparables does not start P02; on a live listing of ours it starts P23, otherwise P15.
@@ -272,7 +279,7 @@ Listing appointment scheduled (human). In the run tracker: a comparables request
 ## Playbook P16 - Morning Operations
 
 **Summary:** Swarm deployment: the realtor's morning brief. Calendar, overnight leads, market scrapes, prospect suggestions, and yesterday's books - assembled and presented for human review before the day starts. Agents 10, 14, 15, 18, 19.
-**Agents touched (from step tables):** 00, 10, 14, 15, 18, 19
+**Primary roles for this run:** 18 combines sections supplied by 10, 14, 15, 17 and 19. Agent 00 provides the audit record.
 
 ### Trigger
 Scheduled daily start (owner-configured time) or owner command. Owner decision 8 (2026-10-21): Agent 18 asks 14 (overnight leads), 15 (yesterday's books), 19 (prospects waiting) and 10 (market changes) for their sections through the hub and sends one briefing; a section with no answer is named as missing. The run starts at 18's first ask and ends at the briefing.

@@ -65,7 +65,9 @@ class Spoke16AfterCloseReferral:
         self.adverse_event: dict[str, bool] = {}  # tuple 1/6 - human-only to clear
         self.stale_contacts: set[str] = set()  # tuple 9
         self.closed_transactions: dict[str, dict] = {}
-        self.checkins_sent: dict[str, set[int]] = {}  # ctx -> {30, 90, 365} sent
+        self.checkins_sent: dict[str, set[int]] = {}  # checkpoints released to the outbox
+        self.pending_checkins: dict[str, dict] = {}
+        self.blocked_checkins: dict[str, dict] = {}
         register_spoke(hub, "16", self)
 
     def _touch_blocked(self, ctx: str) -> str | None:
@@ -119,18 +121,27 @@ class Spoke16AfterCloseReferral:
                 break
         if due is None:
             return "none_due"
+        if ctx in self.pending_checkins:
+            return f"pending:{self.pending_checkins[ctx]['day']}"
 
         block = self._touch_blocked(ctx)
         if block:
             self._log_blocked_touch(ctx, "post_close_checkin", block)
             return f"blocked:{block}"
 
-        sent.add(due)
-        self.hub.send(_env("16", "11", "client.message.request", ctx,
-                           {"template": f"post_close_checkin_{due}day"}))
-        self.hub.send(_env("16", "14", "interaction.log", ctx,
-                           {"kind": "post_close_checkin_sent", "day": due}))
-        return f"sent:{due}"
+        template = f"post_close_checkin_{due}day"
+        request = _env("16", "11", "client.message.request", ctx, {"template": template})
+        self.pending_checkins[ctx] = {"id": request.envelope_id, "template": template, "day": due}
+        self.blocked_checkins.pop(ctx, None)
+        result = self.hub.send(request)
+        if due in sent:
+            return f"released_to_outbox:{due}"
+        if ctx in self.blocked_checkins:
+            return f"blocked:{self.blocked_checkins[ctx]['reason']}"
+        if result.get("status") in ("reject", "dead.letter"):
+            self.pending_checkins.pop(ctx, None)
+            return f"blocked:{result['status']}"
+        return f"pending:{due}"
 
     def handle(self, env: Envelope):
         if env.intent == "clock.tick":   # daily clock, through the hub (owner rule 2026-10-11)
@@ -141,6 +152,28 @@ class Spoke16AfterCloseReferral:
 
         if env.intent == "transaction.closed":
             self.closed_transactions[ctx] = {"close_date": payload.get("close_date")}
+            return
+
+        if env.intent == "client.message.outcome":
+            pending = self.pending_checkins.get(ctx)
+            if (pending is None or payload.get("request_id") != pending["id"]
+                    or payload.get("template") != pending["template"]):
+                return
+            outcome = payload.get("outcome")
+            if outcome not in ("blocked", "released_to_outbox"):
+                return
+            self.pending_checkins.pop(ctx)
+            if outcome == "released_to_outbox":
+                self.checkins_sent.setdefault(ctx, set()).add(pending["day"])
+                self.hub.send(_env("16", "14", "interaction.log", ctx,
+                                   {"kind": "post_close_checkin_released", "day": pending["day"],
+                                    "request_id": pending["id"]}))
+            else:
+                reason = payload.get("reason") or "unknown"
+                self.blocked_checkins[ctx] = {"reason": reason}
+                if reason == "opted_out":
+                    self.opted_out.add(ctx)
+                self._log_blocked_touch(ctx, "post_close_checkin", reason)
             return
 
         if env.intent == "date.trigger":

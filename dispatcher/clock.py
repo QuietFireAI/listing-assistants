@@ -64,6 +64,43 @@ CHECKS: dict[str, list[tuple]] = {
            ("morning_briefing", "generate_briefing", None, ("morning", "today"), True)],
 }
 
+def appointment_time(value, timezone=None, confirmed=None):
+    """Return the ISO time and whether it can be booked.
+
+    Existing office-local inputs use the office clock when no zone is
+    supplied. An explicit unknown zone never falls back to the office clock.
+    A named zone needs a unique local instant or a matching explicit offset.
+    """
+    from datetime import datetime, timezone as utc_zone
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    if confirmed is False or timezone in ("unknown", ""):
+        return value, False
+    try:
+        local = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return value, False
+    if "T" not in value and " " not in value:
+        return value, False
+    if timezone is None:
+        return value, True
+    try:
+        zone = ZoneInfo(timezone)
+    except (ValueError, TypeError, ZoneInfoNotFoundError):
+        return value, False
+    if local.tzinfo is not None:
+        return value, local.astimezone(zone).utcoffset() == local.utcoffset()
+    valid = {}
+    for fold in (0, 1):
+        candidate = local.replace(tzinfo=zone, fold=fold)
+        instant = candidate.astimezone(utc_zone.utc)
+        if instant.astimezone(zone).replace(tzinfo=None) == local:
+            valid[instant] = candidate
+    if len(valid) != 1:
+        return value, False
+    return next(iter(valid.values())).isoformat(), True
+
+
 TICK_INTENT = "clock.tick"
 CLOCK_SENDER = "clock"
 

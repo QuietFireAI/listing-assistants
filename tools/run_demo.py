@@ -297,8 +297,8 @@ def main():
           len(hub.queues["dead.letter"]))
     say(f"  log file: {path}")
     say()
-    say("  Tamper with any line and verify_chain() names it. "
-        "Not trust us - check us.")
+    say("  The chain verifies the entries on this machine. Keep an independent "
+        "anchor to detect truncation or replacement.")
     say()
     say("=" * 68)
     if failed:

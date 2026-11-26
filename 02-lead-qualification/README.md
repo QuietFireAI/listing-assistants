@@ -25,7 +25,7 @@ flowchart LR
         OB(["You (broker)"])
         O18["18 Calendar and Task Management"]
     end
-    I01 -- "hands over a new lead" --> A02
+    I01 -- "hands over a new lead<br/>hands over an update to a captured lead" --> A02
     I16 -- "hands over a new lead" --> A02
     I03 -- "sends back a lead whose interest changed" --> A02
     IB -- "your signed settings" --> A02

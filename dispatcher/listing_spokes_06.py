@@ -131,15 +131,32 @@ class Spoke06ShowingScheduler:
         import datetime
         oh = env.payload.get("open_house")
         lid = (oh or {}).get("listing_id") or ctx if isinstance(oh, dict) else ctx
+        if isinstance(oh, dict) and oh.get("cancel") is True:
+            previous = self.open_houses.get(ctx)
+            if previous and previous.get("status") != "cancelled":
+                result = self.hub.send(_env("06", "18", "calendar.event", ctx,
+                                            {"event": "open_house", "event_id": f"open-house:{ctx}",
+                                             "day": previous["start"][:10], "cancelled": True}))
+                if result.get("status") == "ack":
+                    previous["status"] = "cancelled"
+                    self.hub.send(_env("06", "14", "interaction.log", ctx,
+                                       {"kind": "open_house_cancelled", "listing_id": previous["listing_id"]}))
+            return
         problems = []
         if not isinstance(oh, dict) or not oh.get("start") or not oh.get("end"):
             problems.append("open_house takes start and end (YYYY-MM-DDTHH:MM)")
         else:
-            try:
-                if datetime.datetime.fromisoformat(oh["end"]) <= datetime.datetime.fromisoformat(oh["start"]):
-                    problems.append("end must be after start")
-            except ValueError:
-                problems.append("start and end must be YYYY-MM-DDTHH:MM")
+            from .clock import appointment_time
+            start, start_ok = appointment_time(oh["start"], oh.get("timezone"), oh.get("timezone_confirmed"))
+            end, end_ok = appointment_time(oh["end"], oh.get("timezone"), oh.get("timezone_confirmed"))
+            if not start_ok or not end_ok:
+                problems.append("confirm an unambiguous start and end timezone")
+            else:
+                first, last = datetime.datetime.fromisoformat(start), datetime.datetime.fromisoformat(end)
+                if (first.tzinfo is None) != (last.tzinfo is None) or last <= first:
+                    problems.append("end must be after start, using compatible timezones")
+                else:
+                    oh = {**oh, "start": start, "end": end}
         facts = self.listing_facts.get(lid)
         if not problems and (facts is None or facts.get("status") != "active"):
             problems.append(f"listing {lid!r} is not active on the MLS record "
@@ -150,14 +167,19 @@ class Spoke06ShowingScheduler:
                                {"reason": "open house not scheduled; nothing changed",
                                 "problems": problems}))
             return
+        result = self.hub.send(_env("06", "18", "calendar.event", ctx,
+                                    {"event": "open_house", "event_id": f"open-house:{ctx}",
+                                     "time": oh["start"], "end": oh["end"],
+                                     "day": oh["start"][:10], "timezone": oh.get("timezone"),
+                                     "timezone_confirmed": True, "buffer_minutes": 0}))
+        if result.get("status") != "ack" or self.calendar_refused.pop(ctx, None):
+            return
+        previous = self.open_houses.get(ctx)
         self.open_houses[ctx] = {"listing_id": lid, "start": oh["start"], "end": oh["end"],
                                  "status": "scheduled"}
-        self.hub.send(_env("06", "18", "calendar.event", ctx,
-                           {"event": "open_house", "time": oh["start"], "end": oh["end"],
-                            "day": oh["start"][:10], "timezone_confirmed": True,
-                            "buffer_minutes": 0}))
-        self.hub.send(_env("06", "09", "vendor.request", ctx,
-                           {"kind": "open_house_signage", "today": oh["start"][:10]}))
+        if previous is None or previous.get("status") == "cancelled":
+            self.hub.send(_env("06", "09", "vendor.request", ctx,
+                               {"kind": "open_house_signage", "today": oh["start"][:10]}))
         self.hub.send(_env("06", "14", "interaction.log", ctx,
                            {"kind": "open_house_scheduled", "listing_id": lid,
                             "start": oh["start"], "end": oh["end"]}))
@@ -628,21 +650,33 @@ class Spoke06ShowingScheduler:
             return
 
         if env.intent == "showing.feedback_response":
-            asked = [k for k in self.feedback_asks if k == ctx or k.startswith(f"{ctx}|")]
-            for k in asked:
-                self.feedback_asks.pop(k, None)
-            # 2026-10-28 (manual re-check): only the showings asked about, or
-            # with none asked, those already held, count as answered; every
-            # confirmed showing, future ones too, used to be marked
+            asked = [key for key in self.feedback_asks if key == ctx or key.startswith(f"{ctx}|")]
+            criteria = {field: env.payload[name] for name, field in
+                        (("listing_id", "listing_id"), ("showing_time", "time"), ("showing_id", "showing_id"))
+                        if env.payload.get(name)}
             from .clock import local_now_iso
-            today = local_now_iso()[:10]
-            for s in self.confirmed_showings.get(ctx, []):   # P18 counts these
-                if (self._showing_key(ctx, s) in asked if any("|" in k for k in asked)
-                        else str(s.get("time") or "")[:10] <= today):
-                    s["feedback_received"] = True
-            self.hub.send(_env("06", "18", "agent.status", ctx,
-                               {"waiting_on": "showing_feedback",
-                                "resolved": True}))
+            today = env.payload.get("today") or local_now_iso()[:10]
+            candidates = [showing for showing in self.confirmed_showings.get(ctx, [])
+                          if all((self._showing_key(ctx, showing) if key == "showing_id" else showing.get(key))
+                                 == value for key, value in criteria.items())]
+            if not criteria:
+                pending = [showing for showing in candidates if self._showing_key(ctx, showing) in asked]
+                candidates = pending or [showing for showing in candidates
+                                         if not showing.get("feedback_received")
+                                         and str(showing.get("time") or "")[:10] <= today]
+            if len(candidates) > 1 or (criteria and not candidates):
+                self.hub.send(_env("06", "queue", "clarification.request", ctx,
+                                   {"reason": "Which showing is this feedback for?",
+                                    "message": env.payload.get("response") or env.payload.get("message")}))
+                return
+            if candidates:
+                showing, = candidates
+                showing["feedback_received"] = True
+                self.feedback_asks.pop(self._showing_key(ctx, showing), None)
+            self.feedback_asks.pop(ctx, None)
+            if not any(key.startswith(f"{ctx}|") for key in self.feedback_asks):
+                self.hub.send(_env("06", "18", "agent.status", ctx,
+                                   {"waiting_on": "showing_feedback", "resolved": True}))
             # P07 walkthrough (2026-10-21): Agent 11 forwards the client's
             # words as "message"; this read only "response", so every
             # feedback was logged empty
@@ -688,6 +722,9 @@ class Spoke06ShowingScheduler:
             # unparseable - fail toward the exact-match check rather than
             # silently treating an unparseable time as never conflicting
             return existing_time_str == requested_time_str
+        if (requested_dt.tzinfo is None) != (existing_dt.tzinfo is None):
+            requested_dt = requested_dt.astimezone(datetime.timezone.utc)
+            existing_dt = existing_dt.astimezone(datetime.timezone.utc)
         delta_minutes = abs((requested_dt - existing_dt).total_seconds()) / 60
         return delta_minutes < buffer_minutes
 
@@ -717,13 +754,16 @@ class Spoke06ShowingScheduler:
         # context's own showings were checked, and the context is the BUYER,
         # so two buyers could be booked into the same property at the same
         # time. Showings of the same listing now conflict across buyers.
-        requested_time = payload.get("requested_time")
+        from .clock import appointment_time
+        requested_time, timezone_confirmed = appointment_time(
+            payload.get("requested_time"), payload.get("timezone"), payload.get("timezone_confirmed"))
         buffer_minutes = payload.get("buffer_minutes", 30)
         listing_id = payload.get("listing_id")
         conflicting_pairs = [
             (c, s) for c, showings in self.confirmed_showings.items()
             for s in showings
             if (c == ctx or (listing_id is not None and s.get("listing_id") == listing_id))
+            and timezone_confirmed
             and self._time_conflict(s.get("time"), requested_time, buffer_minutes)]
         conflicting = [s for _c, s in conflicting_pairs]
         if conflicting:
@@ -797,24 +837,19 @@ class Spoke06ShowingScheduler:
                                     [s["time"] for s in conflicting]}))
             return
 
-        # Real bug found in Agent 18's review 2026-07-16: this send never
-        # included 'day' or 'timezone_confirmed' - Agent 18 keys its
-        # entire calendar on 'day' and gates on tz_confirmed FIRST, so
-        # every real showing confirmation was getting caught at the
-        # timezone-ambiguity gate and never reaching the calendar at all.
-        # timezone_confirmed=True is correct here: by this point
-        # requested_time is already a fully resolved ISO datetime (not an
-        # ambiguous conversational time like "let's say 10") - that
-        # ambiguity, if any, is resolved before a showing reaches
-        # confirmation, not after.
         self.hub.send(_env("06", "18", "calendar.event", ctx,
                            {"event": "showing", "time": requested_time,
-                            "day": requested_time.split("T")[0] if requested_time else None,
-                            "timezone_confirmed": True,
+                            "day": requested_time[:10] if isinstance(requested_time, str) else None,
+                            "timezone": payload.get("timezone"),
+                            "timezone_confirmed": timezone_confirmed,
                             "buffer_minutes": buffer_minutes}))
         refused = self.calendar_refused.pop(ctx, None)
         if refused is not None:
             showing = {"time": requested_time, "listing_id": listing_id}
+            if not timezone_confirmed:
+                self.hub.send(_env("06", "14", "interaction.log", ctx,
+                                   {"kind": "showing_held_timezone", "time": requested_time}))
+                return  # a corrected request is required, no override of an unknown timezone
             self.held_showings[self._showing_key(ctx, showing)] = showing
             self.hub.ingest_spoke_trace(
                 "06", env.envelope_id,

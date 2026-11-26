@@ -124,14 +124,19 @@ class Spoke12MarketingCampaign:
         campaign = self._with_brokerage_id(campaign)
         publish = _env("12", "external", "campaign.publish", ctx,
                        {"content": campaign, "source": source})
+        res = self.hub.send(publish)
+        status = res.get("status")
+        if status not in ("ack", "held"):
+            self.hub.send(_env("12", "14", "interaction.log", ctx,
+                               {"kind": "campaign_publish_blocked", "source": source, "status": status}))
+            return
         self.published[ctx] = {"content": campaign, "verdict_locked": True,
                                "envelope_id": publish.envelope_id}
-        res = self.hub.send(publish)
         # 2026-10-14 (tuple runs): the hub holds a campaign.publish for the
         # broker's signed release (counterparty audience), yet the record said
         # "campaign_published" before anything left. The log now names what
         # happened, the same fix the retraction got on 2026-10-12.
-        held = isinstance(res, dict) and res.get("status") == "held"
+        held = status == "held"
         self.hub.send(_env("12", "14", "interaction.log", ctx,
                            {"kind": "campaign_publish_held" if held else "campaign_published",
                             "source": source}))

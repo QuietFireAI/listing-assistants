@@ -72,7 +72,7 @@ flowchart TB
         subgraph ROW1[" "]
             direction LR
             LEADS["<b>1 Leads</b> - find and sort new people<br/>01 Lead Capture: takes every call, form and text<br/>02 Lead Qualification: scores it, hot leads go to you<br/>03 Lead Nurture: follows up, only with consent<br/>19 Prospecting: flags expireds and FSBOs, no outreach"]
-            LISTING["<b>2 Listing</b> - put the home on the market<br/>04 Listing Description: MLS text, captions, flyers<br/>05 MLS and Listing: MLS entry, status, syndication<br/>10 Market Data: comps and area facts, no opinions<br/>12 Marketing Campaign: posts, newsletters, ads"]
+            LISTING["<b>2 Listing</b> - put the home on the market<br/>04 Listing Description: MLS text, captions, flyers<br/>05 Listing Management: local status and approved changes<br/>10 Market Data: comps and area facts, no opinions<br/>12 Marketing Campaign: posts, newsletters, ads"]
             LEADS ~~~ LISTING
         end
         subgraph ROW2[" "]
@@ -157,8 +157,9 @@ flowchart TD
   agent travels on one of them, including the daily clock (`clock.tick`). Anything else is rejected and logged;
   a well-formed message on an unknown route is held for a human.
 - **Hash-chained audit log.** Every entry links to the previous one by
-  SHA-256 from a genesis anchor. `verify_chain()` names the first line that
-  was edited, deleted or reordered.
+  SHA-256 from a genesis anchor. Chain verification detects changes that
+  break a link among the entries still present. To detect tail removal or
+  whole-log replacement, retain an independent anchor and verify against it.
 - **Signed authority.** Listing changes, configuration updates, disclosure
   releases and human decisions on paused work require a cryptographic
   Ed25519 signature, which also covers who the message says signed it. An
@@ -254,8 +255,9 @@ Each playbook has an end-to-end test through the hub
 Triggers, agents and human gates are in [docs/PLAYBOOKS.md](docs/PLAYBOOKS.md).
 Since 2026-10-12 the daily clock also starts **P18** (weekly seller report,
 on the weekday you sign), **P19** (access windows you record, flagged when
-they end unclosed), **P20** (a property check every 7 days on listings you
-mark vacant) and **P21** (WARM leads re-scored every 7 days). P13 (date
+they end unclosed), **P20** (a daily property check on listings you
+mark vacant, with a signed per-listing interval override) and **P21**
+(WARM leads re-scored every 7 days). P13 (date
 triggers) runs from the clock since 2026-10-11, and P17 (end-of-day books) runs when you ask for it
 (`{"do": "show", "what": "eod"}`).
 
@@ -302,7 +304,7 @@ sequenceDiagram
     A17->>A04: content.verdict (approved, or flagged and the path stops)
     A04->>A05: asset.release
     A04->>A12: asset.release
-    A05->>A12: status.update (go-live verified, not assumed)
+    A05->>A12: status.update (broker-recorded listing status)
     A12->>Out: campaign.publish (held for the broker's signed release)
 ```
 
@@ -402,28 +404,22 @@ evaluation release: it shows how the work is routed, held and recorded.
   deadline clock and no multiple-offer summary. There is no listing-agreement
   or lead-paint tracking, no listing expiry clock and no seller net sheet. A
   review on 2026-11-13 listed 23 such gaps; none is built.
-- **Playbooks: 5 of 24 verified in full; 10 more except for parts the product
-  does not do; 9 in part.**
-  [docs/PLAYBOOK_SUCCESS_CRITERIA.md](docs/PLAYBOOK_SUCCESS_CRITERIA.md) ties
-  each playbook's success statement to what its test run leaves on the record
-  and to the tuple runs that check its gates. It names 14 things a success
-  statement says and the product does not do (for example: no open house
-  is promoted; no offer document is tracked; another brokerage's agent is
-  never told of a showing) and 11 parts no run shows yet. The run tables for P16
-  and P17 are proposed, not yet signed off by the owner.
-- **Tuples: 244 pass, 2 do not, 22 cannot be run.** The two are 01-01 (two
-  inquiries at once from one person are captured twice) and 04-03 (copy you
-  supply that looks like a fair-housing problem reaches you but is not sent to
-  the compliance agent). 17 need something not connected and 5 are not built:
-  [synth/tuples/REPORT.md](synth/tuples/REPORT.md).
-- **The morning briefing's "record conflicts" list is noisy.** Across the 24
-  playbook runs it flagged ordinary activity 10 times (two different messages
-  to one client, a status change). Treat it as a list to glance at, not a
-  finding.
+- **Playbooks.** The [success criteria](docs/PLAYBOOK_SUCCESS_CRITERIA.md)
+  link the 24 synthetic scenarios to their supporting tuple checks and identify
+  unbuilt or unverified parts. P16 and P17 still need owner sign-off on their
+  run tables. [Demo readiness](docs/DEMO_READINESS.md) describes the first drive
+  and the evidence to look for at each gate.
+- **Tuples.** The [tuple report](synth/tuples/REPORT.md) records the latest
+  run, including exercised, unreachable, unbuilt and retired cases.
+- **Morning briefing.** The conflict list omits ordinary listing status
+  progression and separate, identifiable occurrences. The audit still records
+  those events so the broker can review them independently.
 - **Quiet hours pause a playbook overnight.** A client message with no hour on
   it uses the machine's clock; between 21:00 and 08:00 it waits for the first
   clock run after 08:00.
-- **No outside review or security test is recorded in this repository.**
+- **Outside review and follow-up.** The release notes record fixes from an
+  earlier outside audit. Use [Demo readiness](docs/DEMO_READINESS.md) to
+  distinguish exercised local workflows from open questions and external integration.
 
 ## Current limits
 
@@ -471,6 +467,10 @@ byte for byte, and checks that the swarm still routes with no pillars
 installed. Windows setup: [QUICKSTART_WINDOWS.md](QUICKSTART_WINDOWS.md).
 
 ## The Broker Desk - UI version 1
+
+Start a demo with P01 for signed release, P14 for the complaint hold, and P09
+for an open closing milestone. See [Demo readiness](docs/DEMO_READINESS.md)
+for the audit evidence and operator steps.
 
 One page that shows the broker what the swarm is doing, and the buttons for
 what is waiting on them. It runs on the broker's own computer and opens in

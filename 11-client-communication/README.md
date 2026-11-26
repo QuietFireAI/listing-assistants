@@ -52,7 +52,7 @@ flowchart LR
     A11 -- "passes on the client's reply" --> O12
     A11 -- "passes on the client's reply" --> O13
     A11 -- "passes on the client's reply" --> O20
-    A11 -- "passes on the client's reply" --> O16
+    A11 -- "passes on the client's reply<br/>reports the outcome of a requested touch" --> O16
     A11 -- "passes on a document the client sent" --> O08
     A11 -- "reports what it is waiting on" --> O18
     classDef me fill:#1f6feb,stroke:#1f6feb,color:#ffffff

@@ -310,7 +310,7 @@ def test_lead_to_close_full_lifecycle_with_sweeps(tmp_path):
     results = run_daily_sweeps(hub, spokes, today="2026-08-05")
     by = {(r["agent"], r["sweep"]): r["result"] for r in results
           if r["agent"] == "16"}
-    assert by[("16", "post_close_milestones")] == "sent:30", \
+    assert by[("16", "post_close_milestones")] == "released_to_outbox:30", \
         "the 30-day check-in must fire from the sweep layer on real state"
 
     assert hub.queues["dead.letter"] == []

@@ -419,9 +419,10 @@ def test_duplicate_context_flagged_by_records(tmp_path):
     hub.send(signal("lead-010", dict(payload)))
 
     lc = persisted(hub, "lead.captured")
-    assert len(lc) == 2
-    assert lc[0]["payload"]["duplicate"] is False
-    assert lc[1]["payload"]["duplicate"] is True
+    [first] = lc
+    [update] = persisted(hub, "lead.updated")
+    assert first["payload"]["duplicate"] is False
+    assert update["payload"]["duplicate"] is True
 
 
 def test_consent_most_restrictive_per_channel_honored_on_repeat_contact(tmp_path):
@@ -440,8 +441,8 @@ def test_consent_most_restrictive_per_channel_honored_on_repeat_contact(tmp_path
         "consent": {"call": "yes", "text": "yes", "email": "yes"},  # tries to upgrade text
     }))
 
-    lc = persisted(hub, "lead.captured")
-    assert lc[1]["payload"]["consent"]["text"] == "no", \
+    [update] = persisted(hub, "lead.updated")
+    assert update["payload"]["consent"]["text"] == "no", \
         "a channel already marked 'no' must not silently upgrade to 'yes'"
 
 
@@ -457,8 +458,8 @@ def test_two_properties_same_person_one_context(tmp_path):
     hub.send(signal(ctx, {"channel": "call", "name": "Two Interests",
                          "property_interest": {"listing_id": "L200"}}))
 
-    lc = persisted(hub, "lead.captured")
-    assert lc[1]["payload"]["property_interests"] == \
+    [update] = persisted(hub, "lead.updated")
+    assert update["payload"]["property_interests"] == \
         [{"listing_id": "L100"}, {"listing_id": "L200"}]
 
 

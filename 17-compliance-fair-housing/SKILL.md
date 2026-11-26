@@ -25,10 +25,10 @@ makes the validator an author, and an author cannot be its own guardrail.
 
 - Review all submitted outbound content (listings, ads, emails, sequences, criteria language) for fair housing compliance.
 - Flag prohibited language and inadvertent steering language, citing the specific phrase and the specific rule.
-- Verify required disclosures are present for the content type.
+- Apply the signed language rules and configured brokerage-identification checks. Disclosure completeness remains a broker review.
 - Return verdicts: `approved` or `flagged` with itemized findings - never a rewrite, never a softened summary of findings.
 - Maintain the prohibited-language ruleset as human-supplied configuration; the agent applies the ruleset, it does not author it.
-- Every verdict records the ruleset version applied; verdicts are reproducible against that version.
+- Every verdict records the ruleset version applied. Flagged seller copy is a separate review-only report and has no release verdict.
 - Operate within a configured turnaround SLA so the guardrail does not become the bottleneck; SLA breach = alert, not silent queue growth.
 
 How the code does it today (checked 2026-10-12): the ruleset arrives as a signed

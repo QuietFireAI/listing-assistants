@@ -298,7 +298,8 @@ class Spoke11ClientCommunication:
                 self.quiet_held.setdefault(ctx, []).append(
                     {"template": template, "variables": dict(variables),
                      "alert_class": alert_class, "channel": channel,
-                     "held_hour": hour, "from_agent": env.from_agent if env else None})
+                     "held_hour": hour, "from_agent": env.from_agent if env else None,
+                     "request_id": env.envelope_id if env else None})
             end = self.quiet_hours[1]
             self.hub.ingest_spoke_trace(
                 "11", env.envelope_id if env else "internal",
@@ -358,7 +359,10 @@ class Spoke11ClientCommunication:
         send = {"template": template, "variables": variables}
         if channel:
             send["channel"] = channel   # D-A8: the STOP confirmation's channel
-        self.hub.send(_env("11", "external", "client.message.send", ctx, send))
+        outbound = self.hub.send(_env("11", "external", "client.message.send", ctx, send))
+        if outbound.get("status") != "ack":
+            self._last_block = "outbox_" + str(outbound.get("status"))
+            return False
         self.hub.send(_env("11", "14", "interaction.log", ctx,
                            {"kind": "client_touch", "template": template}))
         return True
@@ -382,6 +386,8 @@ class Spoke11ClientCommunication:
             self._last_block = None
             ok = self._send_client_message(ctx, m["template"], m["variables"], hour,
                                            m.get("alert_class"), None, m.get("channel"))
+            self._report_message_outcome(ctx, m.get("from_agent"), m.get("request_id"),
+                                         m["template"], ok, self._last_block)
             out.append(f"{m['template']}:{'sent' if ok else self._last_block}")
         self.hub.ingest_spoke_trace(
             "11", "internal",
@@ -389,6 +395,13 @@ class Spoke11ClientCommunication:
                     f"releasing {len(held)} held message(s) for {ctx!r}",
             result="; ".join(out))
         return out
+
+    def _report_message_outcome(self, ctx, sender, request_id, template, released, reason):
+        if sender == "16" and request_id and template.startswith("post_close_checkin_"):
+            status = "released_to_outbox" if released else ("held" if reason == "quiet_hours" else "blocked")
+            self.hub.send(_env("11", "16", "client.message.outcome", ctx,
+                               {"request_id": request_id, "template": template,
+                                "outcome": status, "reason": reason}))
 
     def _tell_not_sent(self, env: Envelope, why: str):
         """P11 sign-off (2026-10-21): a nurture touch that did not go out is
@@ -519,6 +532,8 @@ class Spoke11ClientCommunication:
                 self.hub.send(_env("11", "14", "interaction.log", ctx,
                                    {"kind": "touch_held_complaint_hold"}))
                 self._tell_not_sent(env, "complaint_hold")
+                self._report_message_outcome(ctx, env.from_agent, env.envelope_id,
+                                             payload.get("template", ""), False, "complaint_hold")
                 return
 
             # tuple 3: two agents report conflicting statuses -> send
@@ -548,9 +563,11 @@ class Spoke11ClientCommunication:
                                                               "template", "channel")})
             channel = payload.get("channel") if payload.get("channel") in MESSAGE_CHANNELS else None
             self._last_block = None
-            if not self._send_client_message(ctx, template, variables, hour,
-                                             alert_class, env, channel):
+            released = self._send_client_message(ctx, template, variables, hour, alert_class, env, channel)
+            if not released:
                 self._tell_not_sent(env, self._last_block or "not_sent")
+            self._report_message_outcome(ctx, env.from_agent, env.envelope_id,
+                                         template, released, self._last_block)
             return
 
         if env.intent == "client.reply":
@@ -745,6 +762,9 @@ class Spoke11ClientCommunication:
             if payload.get("requests_showing"):
                 self.pending_showing_requests[ctx] = {
                     "requested_time": payload.get("requested_time"),
+                    "timezone": payload.get("timezone"),
+                    "timezone_confirmed": payload.get("timezone_confirmed"),
+                    "property_occupied": payload.get("property_occupied"),
                     # fixed 2026-10-11: the listing never reached 06, so
                     # showings of one property by two buyers could not
                     # conflict
@@ -758,12 +778,10 @@ class Spoke11ClientCommunication:
 
             # showing-related reply -> route to 06
             if payload.get("about_showing"):
-                if payload.get("no_show"):
-                    self.hub.send(_env("11", "06", "showing.no_show", ctx,
-                                       {"message": message}))
-                else:
-                    self.hub.send(_env("11", "06", "showing.feedback_response",
-                                       ctx, {"message": message}))
+                showing = {k: payload[k] for k in ("listing_id", "showing_time", "today", "showing_id")
+                           if isinstance(payload.get(k), str)}
+                intent = "showing.no_show" if payload.get("no_show") else "showing.feedback_response"
+                self.hub.send(_env("11", "06", intent, ctx, {"message": message, **showing}))
                 return
 
             # document submission -> route to 08
@@ -815,6 +833,9 @@ class Spoke11ClientCommunication:
                     tier = t
             self.hub.send(_env("11", "06", "showing.request", ctx,
                                {"requested_time": pending["requested_time"],
+                                "timezone": pending.get("timezone"),
+                                "timezone_confirmed": pending.get("timezone_confirmed"),
+                                "property_occupied": pending.get("property_occupied"),
                                 "listing_id": pending.get("listing_id"),
                                 "protected_deadline": pending.get("protected_deadline", False),
                                 "sent_at": pending.get("sent_at"),

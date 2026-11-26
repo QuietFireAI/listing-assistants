@@ -135,6 +135,7 @@ def test_11_unresolved_template_var_holds_not_sends(tmp_path):
     'sent' and a blank-filled message would go to the client."""
     s = Spoke11ClientCommunication(make_hub(str(tmp_path)))
     s.hub.on_turn_start()
+    s.hub.register("external", lambda env: None)
     give_consent(s.hub, "u-1", "u-2")
     result = s._send_client_message("u-1", "update",
                                     {"name": None}, hour=10)  # unresolved

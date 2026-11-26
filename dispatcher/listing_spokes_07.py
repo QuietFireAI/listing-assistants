@@ -180,8 +180,12 @@ class Spoke07TransactionCoordinator:
             thought="closing artifact on file - executing "
                     "transaction.closed to 16/14/15, triggering P10",
             result="transaction.closed issued")
-        for to in ("16", "14", "15"):
-            self.hub.send(_env("07", to, "transaction.closed", ctx, closed_payload))
+        outcomes = [self.hub.send(_env("07", to, "transaction.closed", ctx, closed_payload))
+                    for to in ("16", "14", "15")]
+        if all(outcome.get("status") == "ack" for outcome in outcomes):
+            self.hub.send(_env("07", "14", "interaction.log", ctx,
+                               {"kind": "post_close_handoff_recorded",
+                                "close_date": closed_payload.get("close_date")}))
 
     def _resume(self, ws, decision_payload: dict):
         """Your decision on a closing held for open milestones."""

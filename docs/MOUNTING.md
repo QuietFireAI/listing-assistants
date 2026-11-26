@@ -14,10 +14,10 @@ market has carried malicious skills, and the owner judged it too risky.
 brings in shows on the Desk at once. It never signs: anything that needs
 your signature you do yourself, on the Desk, with your own key.
 
-The server runs a **boot conformance gate**: it refuses to start unless
-the closed track, the signer gate, and the audit chain are intact. The
-governance guarantee travels with the server - it cannot be silently
-mounted broken.
+The server runs a **boot conformance self-test** for routing, signature
+checks, and hash-chain mechanics using a temporary log. The Broker Desk
+checks its own record independently. Use `identity.audit` with the Desk
+running to check the operator's current audit chain.
 
 ## The tools
 
@@ -25,7 +25,7 @@ mounted broken.
 ```mermaid
 flowchart LR
     HOST["AI assistant<br/>Hermes first"] -- "five tools only" --> T["identity.status<br/>identity.describe<br/>identity.submit<br/>identity.authority<br/>identity.audit"]
-    T --> S["identity_mcp server<br/>refuses to start unless the track,<br/>the signature check and the log are intact"]
+    T --> S["identity_mcp server<br/>self-tests routing, signatures<br/>and a temporary audit log"]
     S -- "the desk's door:<br/>a private token, this computer only" --> D["your running Broker Desk"]
     D --> H{{"Hub"}}
     H --> AG["the 20 agents"]

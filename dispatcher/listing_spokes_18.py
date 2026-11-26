@@ -114,12 +114,22 @@ class Spoke18CalendarTask:
     def _wait_key(self, agent: str, ctx: str, waiting_on: str) -> str:
         return f"{agent}:{ctx}:{waiting_on}"
 
+    @staticmethod
+    def _same_calendar_time(first, second):
+        from datetime import datetime
+        if first == second:
+            return True
+        try:
+            return datetime.fromisoformat(first) == datetime.fromisoformat(second)
+        except (TypeError, ValueError):
+            return False
+
     def _not_booked(self, env: Envelope):
         """Owner decision 2026-10-27: Agent 06 confirms a showing to the buyer
         only once it is on the calendar. When a showing from 06 is not added
         (conflict, full day, no day, unconfirmed time zone), 18 tells 06 so;
         the question to the broker above stands as before."""
-        if env.from_agent == "06" and env.payload.get("event") == "showing":
+        if env.from_agent == "06" and env.payload.get("event") in ("showing", "open_house"):
             self.hub.send(_env("18", "06", "calendar.conflict", env.client_context_id,
                                {"time": env.payload.get("time"), "day": env.payload.get("day")}))
 
@@ -196,6 +206,15 @@ class Spoke18CalendarTask:
                                     "event": payload.get("event")}))
                 self._not_booked(env)
                 return
+            open_house = env.from_agent == "06" and payload.get("event") == "open_house"
+            open_house_id = f"open-house:{ctx}" if open_house and payload.get("event_id") == f"open-house:{ctx}" else None
+            existing_house = [(key, item) for key, events in self.calendar.items() for item in events
+                              if open_house_id and item.get("event_id") == open_house_id
+                              and item.get("source") == "06"]
+            if open_house_id and payload.get("cancelled") is True:
+                for key, item in existing_house:
+                    self.calendar[key].remove(item)
+                return
             if payload.get("recurring_task_id"):
                 self.recurring_task_last_seen[payload["recurring_task_id"]] = str(day)
             # Doctrine is unconditional: "deadline blocks originating from
@@ -205,7 +224,8 @@ class Spoke18CalendarTask:
             protected = env.from_agent == "07" or payload.get("protected", False)
             # Fail closed: unconfirmed timezone status defaults to NOT
             # confirmed, not assumed fine.
-            tz_confirmed = payload.get("timezone_confirmed", False)
+            tz_confirmed = (payload.get("timezone_confirmed") is True
+                            or (payload.get("all_day") is True and not payload.get("time")))
 
             # tuple 9: timezone ambiguity -> confirm before scheduling
             if not tz_confirmed:
@@ -226,7 +246,9 @@ class Spoke18CalendarTask:
             # day count was ever checked. Distinct from capacity: this is
             # about two specific events actually colliding.
             time = payload.get("time")
-            if time and any(e.get("time") == time for e in day_events):
+            if time and any(self._same_calendar_time(e.get("time"), time)
+                            for key, events in self.calendar.items() for e in events
+                            if (key, e) not in existing_house):
                 self.hub.send(_env("18", "queue", "clarification.request", ctx,
                                    {"reason": f"event conflict at {time!r} on "
                                              f"{day!r} - priority rules don't "
@@ -240,7 +262,7 @@ class Spoke18CalendarTask:
             # and attached none. The order put forward is the one the rules
             # give - protected (07) blocks first, then by time - with the new
             # event last; the broker confirms or reorders.
-            if len(day_events) >= self.max_events_per_day:
+            if len(day_events) - sum(key == day for key, _ in existing_house) >= self.max_events_per_day:
                 ordered = sorted(day_events, key=lambda e: (not e.get("protected"),
                                                             str(e.get("time") or "")))
                 proposed = [e.get("event_id") for e in ordered] + [
@@ -254,7 +276,9 @@ class Spoke18CalendarTask:
                 self._not_booked(env)
                 return
 
-            event_id = payload.get("event_id", f"{day}-{len(day_events)}")
+            for key, item in existing_house:
+                self.calendar[key].remove(item)
+            event_id = open_house_id or payload.get("event_id", f"{day}-{len(day_events)}")
             day_events.append({"event_id": event_id, "source": env.from_agent,
                               "protected": protected, "time": time})
             if env.from_agent == "06" and payload.get("event") == "showing":

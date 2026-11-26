@@ -108,7 +108,8 @@ def test_09_scheduling_emits_timezone_confirmed_calendar(tmp_path):
     s.handle(Envelope(from_agent="05", to_agent="09", intent="vendor.request",
                       client_context_id="sch-1",
                       payload={"vendor_id": "insp-1", "kind": "inspector",
-                               "today": "2026-08-10"},
+                               "today": "2026-08-10",
+                               "appointment_time": "2026-08-14T09:00-04:00"},
                       provenance={"source": "t"}))
     cal = [e for e in persisted(s.hub, "calendar.event")
            if e["client_context_id"] == "sch-1"]

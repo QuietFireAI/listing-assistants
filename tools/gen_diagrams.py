@@ -46,6 +46,7 @@ PLAY_BY_PLAY = os.path.join(ROOT, "docs", "PLAY-BY-PLAY.md")
 # phrase here fails the generator (no silent fallback to the code name).
 PHRASE = {
     "lead.captured": "hands over a new lead",
+    "lead.updated": "hands over an update to a captured lead",
     "lead.nurture": "passes a not-ready-yet lead for follow-up",
     "lead.rescored": "sends back a lead whose interest changed",
     "content.review": "sends a draft for fair-housing review",
@@ -72,6 +73,7 @@ PHRASE = {
     "report.package": "delivers a report",
     "briefing.request": "asks for its part of the morning briefing",
     "client.message.not_sent": "reports a touch that did not go out",
+    "client.message.outcome": "reports the outcome of a requested touch",
     "interaction.log": "logs it in the CRM",
     "record.request": "looks up the CRM record",
     "record.response": "returns the CRM record",

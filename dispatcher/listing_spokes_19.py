@@ -183,14 +183,17 @@ class Spoke19Prospecting:
             # list entry "(330) 555-0190".
             from .listing_spokes import _dnc_identifiers
             contact = payload.get("owner_contact")
-            on_dnc = bool(contact) and (contact in self.dnc_list or bool(
-                _dnc_identifiers([contact]) & _dnc_identifiers(self.dnc_list)))
+            local_ids = _dnc_identifiers(self.dnc_list)
+            contact_ids = _dnc_identifiers([contact]) if isinstance(contact, str) else set()
+            on_dnc = bool(contact_ids & local_ids or (isinstance(contact, str) and contact in self.dnc_list))
+            dnc_status = ("on_dnc" if on_dnc else "not_on_dnc" if local_ids and contact_ids else "not_checked")
 
             record = {"listing_id": listing_id, "zip_code": zip_code,
                      "source": source, "retrieval_timestamp": payload.get("today"),
                      "status_at_retrieval": status,
                      "representation_status": rep_status,
-                     "dnc_status": "on_dnc" if on_dnc else "not_on_dnc"}
+                     "dnc_status": dnc_status,
+                     "dnc_check_source": "broker_configured_local_list" if dnc_status != "not_checked" else None}
 
             # Real bug found on re-review: this record only ever carried
             # meta/compliance fields - never the actual property data

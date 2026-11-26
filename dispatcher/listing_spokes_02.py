@@ -316,13 +316,17 @@ class Spoke02LeadQualification:
                                     "resolved": True}))
             return
 
-        if env.intent in ("lead.captured", "lead.rescored"):
+        if env.intent in ("lead.captured", "lead.updated", "lead.rescored"):
             ctx = env.client_context_id
             payload = env.payload
 
             # tuple: re-score request on a context with an open escalation
             # -> hold; the human's read outranks the rubric mid-escalation
-            if env.intent == "lead.rescored" and ctx in self.open_escalations:
+            if env.intent != "lead.captured" and ctx in self.open_escalations:
+                if env.intent == "lead.updated":
+                    self.hub.send(_env("02", "14", "interaction.log", ctx,
+                                       {"tier": "HOT", "reason": "existing_broker_handoff"}))
+                    return
                 self.hub.ingest_spoke_trace(
                     "02", env.envelope_id,
                     thought=f"ctx={ctx!r} has an open escalation - human's "
@@ -376,7 +380,7 @@ class Spoke02LeadQualification:
             if tier == "HELD_FOR_CALIBRATION":
                 self.held_for_calibration[ctx] = {"payload": dict(payload),
                                                   "envelope_id": env.envelope_id,
-                                                  "rescored": env.intent == "lead.rescored"}
+                                                  "rescored": env.intent != "lead.captured"}
                 self.hub.ingest_spoke_trace(
                     "02", env.envelope_id,
                     thought=f"decision engine confidence below the floor "
@@ -390,7 +394,7 @@ class Spoke02LeadQualification:
                                {"notes": notes, "score": score})
                 return
             self._apply_tier(ctx, payload, tier, score, notes, env.envelope_id,
-                             env.intent == "lead.rescored")
+                             env.intent != "lead.captured")
             return
 
     def _hot_record(self, ctx: str, payload: dict, score) -> dict:

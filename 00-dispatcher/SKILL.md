@@ -100,9 +100,8 @@ Specified above, not yet in the code (checked against `dispatcher/hub.py`,
 - Audit log at rest: plain JSON lines, hash-chained and verifiable
   (`console.py verify`), not encrypted. Access and retention are set by the
   operator's machine, not by the hub.
-- Unwritable log: an append failure stops that envelope (no ack, no
-  sequence, not marked as seen, so a retry of it goes through); the hub does
-  not switch itself off for all traffic.
+- An audit append or queue-write failure that escapes dispatch halts the hub.
+  The hub refuses later envelopes and raises a system-halt alert.
 - Throughput: one hub delivers one envelope at a time (owner decision J10,
   2026-10-12). Separate offices run side by side with one hub each.
 
@@ -130,6 +129,7 @@ communication in that one guarantee.
 |---|---|---|
 | `lead.captured` | 01, 16 | 02 |
 | `lead.nurture` | 02 | 03 |
+| `lead.updated` | 01 | 02 |
 | `lead.rescored` | 03 | 02 |
 | `content.review` | 03, 04, 12, 13, 20, 16 | 17 |
 | `content.verdict` | 17 | 03, 04, 12, 13, 20, 16 |
@@ -183,6 +183,7 @@ communication in that one guarantee.
 | `clock.tick` | clock | 01, 03, 05, 06, 07, 08, 11, 13, 14, 16, 17, 18 |
 | `briefing.request` | 18 | 10, 14, 15, 19, 17 |
 | `report.package` | 10, 14, 15, 19, 17 | 18 |
+| `client.message.outcome` | 11 | 16 |
 | `client.message.not_sent` | 11 | 03 |
 
 This table is `identity/routes.json` (version 0.21), the file the hub loads;
@@ -305,8 +306,7 @@ Job requirements are paramount. Continuity is never a reason to breach them.
 - On internal failure, log the raw error - not a paraphrase - and surface it.
 - If the audit log becomes unwritable or a queue overflows: STOP ACCEPTING
   ENVELOPES entirely. A hub that routes without logging is unaccountable;
-  fail closed, loudly. (In the code today an append failure stops that one
-  envelope; see section 2.)
+  fail closed and surface the system-halt alert (see section 2).
 - **External watchdog (required deployment component):** the hub emits a
   heartbeat every N seconds to a monitor that lives OUTSIDE the swarm. On missed
   heartbeats the watchdog alerts the human through a channel that does not pass

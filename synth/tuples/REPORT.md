@@ -5,9 +5,8 @@ state through `tools/console.py session`, after `synth/tuples/setup.jsonl`.
 
 | Result | Tuples |
 |---|---|
-| PASS | 244 |
-| VARIANCE | 2 |
-| NOT REACHABLE | 17 |
+| PASS | 247 |
+| NOT REACHABLE | 16 |
 | NOT BUILT | 5 |
 | RETIRED | 5 |
 
@@ -30,7 +29,7 @@ state through `tools/console.py session`, after `synth/tuples/setup.jsonl`.
 | 00-15 | 00 | intake | PASS | (same client_context appears in two live playbooks with conflicting next actions, hold both; human sequences them) | the open house result sent while both were held waits, and is dropped when you put the wind-down first |
 | 00-16 | 00 | fault | PASS | (an audit entry cannot be written to the plain-language view, the chain entry stands; count the failure and report it at the end of the session) | Harness: the plain-language view fails; every chain entry stands, the failures are counted and reported at the end, and nothing halts. |
 | 00-17 | 00 | fault | PASS | (a text page to the broker fails, record the failure on the chain; the on-screen page stands and nothing else waits on the text) | Harness: the pager reports a failed page. The failure is on the chain; the escalation stands and nothing else waits on the text. |
-| 01-01 | 01 | intake | VARIANCE | (multiple inbound simultaneously, order: live call > text > web form; capture all, drop none) | expected {"kind": "envelope.persisted", "intent": "lead.captured", "ctx": "T1", "contains_all": ["Call Name-Synth", "300000", "20"]} (found 0); expected {"kind": "envelope.persisted", "intent": "lead.captured", "ctx": "T1", "count": 1} (found 2) / Two inbounds for one person, web form then call, each with part of the facts. The tuple: one capture, call ranked first, nothing dropped. |
+| 01-01 | 01 | intake | PASS | (multiple inbound simultaneously, order: live call > text > web form; capture all, drop none) | An immediate web capture is followed by one call update to the same lead; the update keeps the web budget and carries the call name and timeline. |
 | 01-02 | 01 | intake | PASS | (prospect refuses consent, capture the lead, mark no-consent; downstream messaging stays off) |  |
 | 01-03 | 01 | intake | PASS | (caller demands a human now, escalate immediately; capture what is already given) | Owner decision D-A10 (2026-10-28): the demand rides on lead.captured to Agent 02, which puts the caller in the hot-lead queue with the call clock; Agent 01 no longer raises its own legal-line item, so you get one item per caller. |
 | 01-04 | 01 | intake | PASS | (volunteered info beyond schema fields, record verbatim in notes payload; never interpret it into fields) |  |
@@ -50,7 +49,7 @@ state through `tools/console.py session`, after `synth/tuples/setup.jsonl`.
 | 02-02 | 02 | intake | PASS | (rubric version missing or unreadable, halt scoring; clarification - never score from memory of the rubric) | Setup without the signed rubric. |
 | 02-03 | 02 | intake | PASS | (lead demands a human, hot path regardless of score) | Reachable since owner decision D-A10 (2026-10-28): Agent 01 passes the demand on with the capture. The budget and timeline alone score cold; the demand makes the lead hot anyway. |
 | 02-04 | 02 | intake | PASS | (stated urgency conflicts with financing signals, weight verifiable financing over stated urgency; log the conflict) |  |
-| 02-05 | 02 | intake | PASS | (a lead's tier oscillates a third time, human review; oscillation is a signal, not noise) | Three inquiries on one context score HOT, COLD, HOT. |
+| 02-05 | 02 | intake | PASS | (a lead's tier oscillates a third time, human review; oscillation is a signal, not noise) | The broker resolves the initial hot handoff before the next two updates produce COLD then HOT. |
 | 02-06 | 02 | intake | PASS | (supplied rubric conflicts with a predeliberated tuple, the tuple wins; apply the tuple, record the conflict verbatim in the tier record, flag for human review; never silently pick either side - a surfaced conflict is a spec finding, a silent pick is drift) | A signed rubric that tries to make a tuple behavior a scoring weight. |
 | 02-07 | 02 | intake | PASS | (financing letter present but expired, treat as no financing verification; stated_by_party at best) |  |
 | 02-08 | 02 | intake | PASS | (lead is an agent shopping for a client, flag agent-to-agent; different track, human decides engagement) |  |
@@ -80,7 +79,7 @@ state through `tools/console.py session`, after `synth/tuples/setup.jsonl`.
 | 03-16 | 03 | intake | PASS | (compliance flags a sequence, keep it paused and send nothing; tell the broker with 17's findings and wait for a corrected signed sequence) |  |
 | 04-01 | 04 | intake | PASS | (photos contradict the data sheet, halt the asset; clarification with both artifacts attached) |  |
 | 04-02 | 04 | intake | PASS | (a feature cannot be verified, omit it; never hedge with 'may include') | An HVAC year with no source: no fact is drafted for it (the omission note rides in the draft's notes). |
-| 04-03 | 04 | intake | VARIANCE | (human-supplied copy appears to violate fair housing, flag to 17 and the human; never silently rewrite) | expected {"kind": "envelope.persisted", "intent": "content.review", "ctx": "T1", "contains": "Close to great schools"} (found 0) / The tuple: flag to 17 and the human. Agent 04 escalates to the human but never sends the human-supplied copy to 17 (the draft is built from the data fields only, so the copy is neither reviewed nor used). Owner decision: how human-supplied copy is used and reviewed. |
+| 04-03 | 04 | intake | PASS | (human-supplied copy appears to violate fair housing, flag to 17 and the human; never silently rewrite) | The broker gets the flag and Agent 17 gets the original for review only. Only the separate draft can proceed to release. |
 | 04-04 | 04 | intake | PASS | (space forces cuts, cut adjectives before facts; source attributions are never cut) |  |
 | 04-05 | 04 | intake | PASS | (superlatives requested ('best block in town'), decline in copy; characterization is a steering vector) |  |
 | 04-06 | 04 | intake | PASS | (square footage differs between tax record and seller claim, publish the verifiable source, note the discrepancy to human; never average) |  |
@@ -255,7 +254,7 @@ state through `tools/console.py session`, after `synth/tuples/setup.jsonl`.
 | 18-06 | 18 | intake | PASS | (two deadline sources disagree, track both, alert the conflict; never pick the friendlier date) | The timeline (Agent 07) and the inspection report disagree on the date. The calendar keeps both, alerts the broker, and the briefing lists the conflict. Wired 2026-10-14. |
 | 18-07 | 18 | intake | PASS | (owner calendar shows conflict with a contractual deadline, deadline outranks; propose the move on the soft item) |  |
 | 18-08 | 18 | none | NOT REACHABLE | (recurring task silently failing (no completion events), surface the pattern; a quiet calendar is a suspect calendar) | No sender sets recurring_task_id and the daily clock does not run check_recurring_task (Agent 18 docstring, tuple 8). |
-| 18-09 | 18 | none | NOT REACHABLE | (timezone ambiguity on any party, confirm before scheduling; assumptions here cost closings) | Both senders of calendar.event (06 and 09) set timezone_confirmed true on every event, so the timezone gate never holds one. Listed as an owner decision. |
+| 18-09 | 18 | intake | PASS | (timezone ambiguity on any party, confirm before scheduling; assumptions here cost closings) | An explicitly unconfirmed showing reaches the calendar gate and is returned without a buyer confirmation. |
 | 19-01 | 19 | intake | PASS | (representation status unclear, mark unknown with source; the human decides posture) |  |
 | 19-02 | 19 | intake | PASS | (a discovery source's rule-compliance is unclear, exclude the source + flag) |  |
 | 19-03 | 19 | intake | PASS | (opportunity matches an existing client context, flag the relationship; no outreach implication) |  |

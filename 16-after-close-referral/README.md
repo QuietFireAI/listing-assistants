@@ -33,7 +33,7 @@ flowchart LR
     I14 -- "flags a date to act on" --> A16
     I07 -- "reports the deal closed" --> A16
     IB -- "your signed settings" --> A16
-    I11 -- "passes on the client's reply" --> A16
+    I11 -- "passes on the client's reply<br/>reports the outcome of a requested touch" --> A16
     IK -- "the daily clock runs" --> A16
     A16 -- "hands over a new lead" --> O02
     A16 -- "sends a draft for fair-housing review" --> O17

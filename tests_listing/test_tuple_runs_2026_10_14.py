@@ -7,9 +7,8 @@
    console session, the same way `python synth/tuples/run_tuples.py` runs
    them, and must PASS.
 
-The full run (all 273 since 2026-10-21) is `python synth/tuples/run_tuples.py`; it writes
-synth/tuples/REPORT.md. Two tuples there are VARIANCE on purpose until the
-owner decides them (01-01, 04-03), so the full run is not a CI gate.
+`python synth/tuples/run_tuples.py` runs the full set and writes
+synth/tuples/REPORT.md. CI exercises the selected runtime checks below.
 """
 import glob
 import json

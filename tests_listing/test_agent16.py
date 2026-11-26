@@ -240,12 +240,13 @@ def test_REGRESSION_post_close_checkins_actually_implemented(tmp_path):
     r1 = spoke.check_post_close_milestones("n-001", "2026-07-15")  # 14 days
     assert r1 == "none_due"
     r2 = spoke.check_post_close_milestones("n-001", "2026-07-31")  # 30 days
-    assert r2 == "sent:30"
-    r3 = spoke.check_post_close_milestones("n-001", "2026-08-01")  # still 30-day window, already sent
-    assert r3 == "none_due"
-
-    sends = persisted(hub, "client.message.request")
-    assert any(s["payload"]["template"] == "post_close_checkin_30day" for s in sends)
+    assert r2 == "blocked:dead.letter"
+    assert 30 not in spoke.checkins_sent["n-001"]
+    hub.register("11", lambda env: None)
+    assert spoke.check_post_close_milestones("n-001", "2026-08-01") == "pending:30"
+    assert spoke.check_post_close_milestones("n-001", "2026-08-01") == "pending:30"
+    request = persisted(hub, "client.message.request")[-1]
+    assert request["payload"]["template"] == "post_close_checkin_30day"
 
 
 def test_post_close_checkin_respects_touch_gate(tmp_path):
@@ -296,4 +297,5 @@ def test_post_close_checkins_fire_from_real_07_traffic(tmp_path):
                                   "verbatim_available": True}))
     assert spoke16.closed_transactions["close-1"]["close_date"] == "2026-07-01"
     hub.send(config_update(signer, "close-1", {"client_list_entry": {"name": "Jane"}}))
-    assert spoke16.check_post_close_milestones("close-1", "2026-08-05") == "sent:30"
+    hub.register("11", lambda env: None)
+    assert spoke16.check_post_close_milestones("close-1", "2026-08-05") == "pending:30"

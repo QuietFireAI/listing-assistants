@@ -19,27 +19,27 @@ the test suite (`tests_listing/test_playbook_runs.py`), so a line that stops hol
 - **PARTLY VERIFIED**: every line holds; parts of the success statement are not shown by any run (named).
 - **FAILED**: a line does not hold.
 
-Nothing here was run against a live MLS, a live ad platform or real clients.
+This report covers synthetic runs. Released means recorded in the local Outbox. External delivery, MLS updates, and platform confirmation require separate evidence.
 
 | Playbook | Owner's sign-off of the run table | Status | Checked by this run | Checked by another run | Not built | Not shown | Needs an outside system | Gates not reached |
 |---|---|---|---|---|---|---|---|---|
-| P01 New Listing Onboarding | RATIFIED | VERIFIED | 13 | 4 | 0 | 0 | 1 | 0 |
+| P01 New Listing Onboarding | RATIFIED | VERIFIED | 13 | 5 | 0 | 0 | 1 | 0 |
 | P02 Price Adjustment | RATIFIED | VERIFIED | 13 | 2 | 0 | 0 | 1 | 0 |
 | P03 Under-Contract Transition | RATIFIED | PARTLY VERIFIED | 13 | 1 | 0 | 1 | 0 | 0 |
 | P04 Open House Cycle | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 11 | 1 | 2 | 0 | 0 | 0 |
 | P05 Expired/Withdrawn Wind-down | RATIFIED | VERIFIED | 9 | 2 | 0 | 0 | 1 | 0 |
 | P06 New Buyer Onboarding | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 8 | 0 | 2 | 0 | 0 | 0 |
-| P07 Tour Day Coordination | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 11 | 4 | 1 | 0 | 0 | 0 |
+| P07 Tour Day Coordination | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 11 | 5 | 1 | 0 | 0 | 0 |
 | P08 Offer-to-Acceptance | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 7 | 1 | 1 | 0 | 0 | 0 |
 | P09 Contract-to-Close | RATIFIED | PARTLY VERIFIED | 13 | 6 | 0 | 1 | 0 | 0 |
-| P10 Close + Post-Close Handoff | RATIFIED | PARTLY VERIFIED | 8 | 1 | 0 | 1 | 0 | 0 |
-| P11 Speed-to-Lead | RATIFIED | PARTLY VERIFIED | 12 | 3 | 0 | 1 | 1 | 0 |
+| P10 Close + Post-Close Handoff | RATIFIED | PARTLY VERIFIED | 9 | 1 | 0 | 1 | 0 | 0 |
+| P11 Speed-to-Lead | RATIFIED | VERIFIED | 12 | 5 | 0 | 0 | 1 | 0 |
 | P12 Geographic Farm Campaign | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 9 | 2 | 1 | 0 | 1 | 0 |
 | P13 Referral/Anniversary Cycle | RATIFIED | PARTLY VERIFIED | 9 | 2 | 0 | 1 | 0 | 0 |
 | P14 Complaint Response | RATIFIED | VERIFIED | 10 | 2 | 0 | 0 | 1 | 0 |
 | P15 CMA / Listing-Appointment Prep | RATIFIED | PARTLY VERIFIED | 8 | 0 | 0 | 1 | 1 | 0 |
 | P16 Morning Operations | PROPOSED | PARTLY VERIFIED | 7 | 1 | 0 | 2 | 1 | 0 |
-| P17 End-of-Day Books | PROPOSED | PARTLY VERIFIED | 7 | 0 | 0 | 2 | 0 | 0 |
+| P17 End-of-Day Books | PROPOSED | PARTLY VERIFIED | 8 | 0 | 0 | 1 | 0 | 0 |
 | P18 Seller Weekly Report | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 7 | 1 | 1 | 0 | 0 | 0 |
 | P19 Property Access Custody | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 6 | 3 | 1 | 0 | 0 | 0 |
 | P20 Vacant Property Watch | RATIFIED | VERIFIED, WITH PARTS NOT BUILT | 8 | 1 | 2 | 0 | 0 | 0 |
@@ -59,16 +59,16 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The run starts on the playbook's trigger | playbook.started for L1, containing `"playbook": "P01"` | holds |
 | The run ends as completed | playbook.completed for L1, containing `"playbook": "P01"` and `"outcome": "completed"` | holds |
 | An after-action report is written for the run | after_action.written for L1, containing `"playbook": "P01"` | holds |
-| The photographer's booking waits for your release | absolute_signal.hold containing `vendor.schedule` | holds |
-| and goes out only after it | absolute_signal.released containing `vendor.schedule` | holds |
+| The photographer's booking waits for your release | absolute_signal.hold containing `vendor.schedule`; and before the first absolute_signal.released containing `vendor.schedule` for the same envelope | holds |
+| and is released to the Outbox only after it | absolute_signal.released containing `vendor.schedule` | holds |
 | Photos move on only with their proof artifact | a deliverable.release message for L1, containing `sha256-photo-L1` | holds |
 | The listing description is reviewed for fair housing before it is released for use | a content.verdict message for L1, containing `"verdict": "approved"` and `ruleset_version`; and before the first a asset.release message for L1 | holds |
 | The ad waits for your release | a interaction.log message for L1, containing `campaign_publish_held` | holds |
-| and is published only after your release | absolute_signal.released containing `campaign.publish`; and before the first a campaign.publish message for L1 | holds |
-| The published ad is on the record | a campaign.publish message for L1 | holds |
-| The seller is told the listing is active | a client.message.send message for L1, containing `status.update` and `"status": "active"` | holds |
+| and is released to the Outbox only after your release | absolute_signal.released containing `campaign.publish`; and before the first a campaign.publish message for L1 | holds |
+| The published ad is on the record | a campaign.publish message for L1 with a hub acknowledgement | holds |
+| The seller is told the listing is active | a client.message.send message for L1, containing `status.update` and `"status": "active"` with a hub acknowledgement | holds |
 | The go-live you authorized is recorded | a status.update message for L1, containing `"status": "active"` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -78,6 +78,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | A pricing question from a client goes to you | tuple 11-06: client asks a pricing/strategy question in any channel, Legal Line; template acknowledgment + human handoff | holds |
 | Photos that contradict the data sheet halt the asset and reach you | tuple 04-01: photos contradict the data sheet, halt the asset; clarification with both artifacts attached | holds |
 | With the disclosure status unclear, nothing publishes | tuple 12-04: CCP status unclear for a listing, no publish; the gate is hard | holds |
+| Flagged seller copy is reviewed separately and cannot be released as the draft | tuple 04-03: human-supplied copy appears to violate fair housing, flag to 17 and the human; never silently rewrite | holds |
 
 ### Needs an outside system that is not connected
 
@@ -95,7 +96,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The run ends as completed | playbook.completed for L1, containing `"playbook": "P02"` and `"outcome": "completed"` | holds |
 | An after-action report is written for the run | after_action.written for L1, containing `"playbook": "P02"` | holds |
 | The price you signed is recorded on the listing | a status.update message for L1, containing `440000` | holds |
-| The seller is told the new price | a client.message.send message for L1, containing `status.update` and `440000` | holds |
+| The seller is told the new price | a client.message.send message for L1, containing `status.update` and `440000` with a hub acknowledgement | holds |
 | A price change does not stop the marketing | no interaction.log message for L1, containing `marketing_halted` | holds |
 | The match agent gets the changed price | a listing.data message for L1, containing `"changed_field": "price"` and `440000` | holds |
 | A buyer already matched is not matched a second time | exactly 1 x a client.message.request message for B2, containing `new_match` | holds |
@@ -103,7 +104,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | You are not asked about an ad that carries no price | no clarification.request message for L1, containing `old price` | holds |
 | A buyer the new price now fits gets the match | exactly 1 x a client.message.request message for B1, containing `new_match` | holds |
 | and gets no change notice for a listing they never had | no client.message.request message for B1, containing `listing_update` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -129,14 +130,14 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | An after-action report is written for the run | after_action.written for L1, containing `"playbook": "P03"` | holds |
 | The executed contract is on file before the status changes | a interaction.log message for L1, containing `document_filed` and `executed_contract`; and before the first a status.update message for L1, containing `"status": "pending"` | holds |
 | Pending is recorded on the listing | a status.update message for L1, containing `"status": "pending"` | holds |
-| The seller is told the listing is pending | a client.message.send message for L1, containing `status.update` and `"status": "pending"` | holds |
+| The seller is told the listing is pending | a client.message.send message for L1, containing `status.update` and `"status": "pending"` with a hub acknowledgement | holds |
 | An ad still waiting for your release is not published; you are asked to decline it | a clarification.request message for L1, containing `still held for your release` and `Decline it` | holds |
 | Contract-to-close starts when you load the dates | playbook.started for L1, containing `"playbook": "P09"` | holds |
 | The deadline map is loaded with its milestones | a interaction.log message for L1, containing `timeline_loaded` and `inspection` and `appraisal` and `financing_contingency` and `closing` | holds |
 | Each of the four deadlines goes to the calendar | exactly 4 x a deadline.alert message for L1 | holds |
-| The first document requests go out | exactly 3 x a client.message.send message for L1, containing `document_request` | holds |
-| The client is told what happens next: the dates you signed, in date order | exactly 1 x a client.message.send message for L1, containing `under_contract_next_steps` and `"milestone": "closing"` and `"milestone": "inspection"` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| The first document requests go out | exactly 3 x a client.message.send message for L1, containing `document_request` with a hub acknowledgement | holds |
+| The client is told what happens next: the dates you signed, in date order | exactly 1 x a client.message.send message for L1, containing `under_contract_next_steps` and `"milestone": "closing"` and `"milestone": "inspection"` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -166,7 +167,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | A walk-in at our own listing is not refused as outside the brokerage | no escalation.raised for W1, containing `outside brokerage scope` | holds |
 | A hot walk-in reaches you with the five-minute call clock | escalation.raised for W1, containing `escalation.hot_lead` and `"sla_s": 300` | holds |
 | The attendance and feedback you record are on the listing's record | a interaction.log message for L1, containing `open_house_event` and `kitchen praised` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -191,11 +192,11 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The run ends as completed | playbook.completed for L1, containing `"playbook": "P05"` and `"outcome": "completed"` | holds |
 | An after-action report is written for the run | after_action.written for L1, containing `"playbook": "P05"` | holds |
 | Withdrawn is recorded on the listing | a status.update message for L1, containing `"status": "withdrawn"` | holds |
-| The seller is told, with the note you signed, word for word | a client.message.send message for L1, containing `"status": "withdrawn"` and `your_words` and `as we discussed. I will call you at 4.` | holds |
+| The seller is told, with the note you signed, word for word | a client.message.send message for L1, containing `"status": "withdrawn"` and `your_words` and `as we discussed. I will call you at 4.` with a hub acknowledgement | holds |
 | A live ad is halted | a interaction.log message for L1, containing `marketing_halted` and `live, halt sent` | holds |
 | The halt waits for your release, like any public send | exactly 2 x absolute_signal.hold containing `campaign.publish` | holds |
-| After your release the halt goes out, with the reason | a campaign.publish message for L1, containing `"action": "halt"` and `listing_status_withdrawn` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| After your release the halt is released to the Outbox, with the reason | a campaign.publish message for L1, containing `"action": "halt"` and `listing_status_withdrawn` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -222,8 +223,8 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | No match goes to a buyer without a signed buyer agreement on file | a interaction.log message for B1, containing `match_held_no_buyer_agreement` | holds |
 | You are told the matches are waiting for the agreement | a clarification.request message for B1, containing `no signed buyer agreement` | holds |
 | Once you record the agreement, the held match goes to the buyer, and not before | a config.update message for B1, containing `buyer_agreement_on_file`; and before the first a client.message.send message for B1, containing `new_match` | holds |
-| The buyer gets it once | exactly 1 x a client.message.send message for B1, containing `new_match` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| The buyer gets it once | exactly 1 x a client.message.send message for B1, containing `new_match` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### The success statement says it; the product does not do it
 
@@ -242,13 +243,13 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The run ends as completed | playbook.completed for B1, containing `"playbook": "P07"` and `"outcome": "completed"` | holds |
 | An after-action report is written for the run | after_action.written for B1, containing `"playbook": "P07"` | holds |
 | The showing goes on the calendar with its buffer | a calendar.event message for B1, containing `"event": "showing"` and `"buffer_minutes": 30` | holds |
-| The buyer gets a confirmation | a client.message.send message for B1, containing `showing_confirmation` | holds |
+| The buyer gets a confirmation | a client.message.send message for B1, containing `showing_confirmation` with a hub acknowledgement | holds |
 | Feedback is asked for the day after | a client.message.request message for B1, containing `feedback_request` | holds |
 | The buyer's feedback is recorded in their own words | a interaction.log message for B1, containing `feedback_received` and `bedrooms too small` | holds |
 | A showing that was followed up is not marked a no-show | no showing.no_show message for B1 | holds |
-| The seller of our own listing is told a showing is booked, with the time and nothing about the buyer | exactly 1 x a client.message.send message for L1, containing `showing_booked_seller` and `2026-10-21T15:00` | holds |
+| The seller of our own listing is told a showing is booked, with the time and nothing about the buyer | exactly 1 x a client.message.send message for L1, containing `showing_booked_seller` and `2026-10-21T15:00` with a hub acknowledgement | holds |
 | For a listing that is not ours, no seller is messaged | no client.message.request message for SYN-L001 | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -258,6 +259,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | Feedback is asked twice at most | tuple 06-10: feedback request unanswered after two asks, stop; nagging showing agents burns the network | holds |
 | Feedback that contradicts the buyer's criteria is asked about, never written into the profile | tuple 13-01: client feedback contradicts stated criteria, ask the client via 11; never rewrite the profile silently | holds |
 | A message outside contact hours waits for the next window | tuple 11-07: message would go out after legal contact hours, queue for the next window; urgency claim requires human override | holds |
+| An unconfirmed timezone cannot produce a showing confirmation | tuple 18-09: timezone ambiguity on any party, confirm before scheduling; assumptions here cost closings | holds |
 
 ### The success statement says it; the product does not do it
 
@@ -277,7 +279,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | Each offer stage you report is recorded | exactly 2 x a interaction.log message for L1, containing `offer_status` | holds |
 | Every stage comes to you for review | exactly 2 x a clarification.request message for L1, containing `offer status update - human review` | holds |
 | The agents send nothing about the offer to anyone | no client.message.send message for L1, containing `offer` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -308,8 +310,8 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | Your decision to close with it open is recorded as yours | a interaction.log message for L1, containing `milestones_waived_at_closing` and `inspection` and `broker decision` | holds |
 | The close is recorded | a transaction.closed message for L1 | holds |
 | The settlement figures pass on as the statement gave them | a transaction.closed message for L1, containing `"commission_amount": 27000` and `"sale_price": 450000` | holds |
-| The client is told what happens next: the dates you signed, in date order | exactly 1 x a client.message.send message for L1, containing `under_contract_next_steps` and `"milestone": "closing"` and `"milestone": "inspection"` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| The client is told what happens next: the dates you signed, in date order | exactly 1 x a client.message.send message for L1, containing `under_contract_next_steps` and `"milestone": "closing"` and `"milestone": "inspection"` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -339,9 +341,10 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | An after-action report is written for the run | after_action.written for L1, containing `"playbook": "P10"` | holds |
 | The close reaches the books, the client record and the follow-up program | exactly 3 x a transaction.closed message for L1 | holds |
 | Consent is checked before the first check-in | a record.request message for L1, containing `consent_check`; and before the first a client.message.send message for L1, containing `post_close_checkin_30day` | holds |
-| The 30-day, 90-day and 365-day check-ins each go out on the clock | exactly 3 x a interaction.log message for L1, containing `post_close_checkin_sent` | holds |
-| and is recorded | a interaction.log message for L1, containing `post_close_checkin_sent` and `"day": 30` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| The 30-day, 90-day and 365-day check-ins each are released to the local Outbox on the clock | exactly 3 x a interaction.log message for L1, containing `post_close_checkin_released` | holds |
+| and is recorded | a interaction.log message for L1, containing `post_close_checkin_released` and `"day": 30` | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
+| Agent 07 records the handoff after all three recipients acknowledge it | a interaction.log message for L1, containing `post_close_handoff_recorded` with a hub acknowledgement | holds |
 
 ### Checked by another run
 
@@ -355,7 +358,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 
 ## P11 Speed-to-Lead
 
-**PARTLY VERIFIED.**
+**VERIFIED.**
 
 ### Checked by this run
 
@@ -369,10 +372,10 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | It is scored against your signed rubric, with the rubric version on the decision | a interaction.log message for T1, containing `"rubric_version": "synth-v1"` and `"tier": "WARM"` | holds |
 | A warm lead goes to nurture | a lead.nurture message for T1 | holds |
 | Its first message is compliance-reviewed | a content.verdict message for T1, containing `"verdict": "approved"` | holds |
-| and then sent | exactly 1 x a client.message.send message for T1, containing `sequence_touch` | holds |
+| and then sent | exactly 1 x a client.message.send message for T1, containing `sequence_touch` with a hub acknowledgement | holds |
 | A hot lead reaches you with the five-minute call clock | escalation.raised for T2, containing `escalation.hot_lead` and `"sla_s": 300` | holds |
 | The agents send a hot lead nothing; the call is yours | no client.message.send message for T2 | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -381,10 +384,8 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | A possible duplicate is checked against the record before a new file is opened | tuple 01-05: possible duplicate identity unconfirmed, record.request first; still unconfirmed = new context + flag, never merge | holds |
 | A hot lead left unanswered past the clock is re-alerted once, then paged | tuple 00-10: escalation queue item unacknowledged past SLA, re-alert once then page the owner channel; never silently expire an escalation | holds |
 | A question that arrives by social media enters the same way | tuple 20-05: question arrives via DM vs public, both route to 01; channel recorded in provenance | holds |
-
-### Not shown by any run
-
-- Two inquiries at once from one person are captured once. Tuple 01-01 is a known VARIANCE: they are captured twice
+| A repeat channel updates the same lead without losing already recorded facts | tuple 01-01: multiple inbound simultaneously, order: live call > text > web form; capture all, drop none | holds |
+| The request for a person hands off to the broker and closes the tracked run | tuple 01-03: caller demands a human now, escalate immediately; capture what is already given | holds |
 
 ### Needs an outside system that is not connected
 
@@ -404,9 +405,9 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The campaign is compliance-reviewed | a content.verdict message for F1, containing `"verdict": "approved"` | holds |
 | It waits for your release | a interaction.log message for F1, containing `campaign_publish_held` | holds |
 | Your signed release is on the record | disclosure.authorized containing `campaign.publish` | holds |
-| It is published after your release | a campaign.publish message for F1 | holds |
-| Its audience is the geography only, general targeting | a campaign.publish message for F1, containing `"geography": "44101"` and `"targeting": "general"` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| It is released to the Outbox after your release | a campaign.publish message for F1 with a hub acknowledgement | holds |
+| Its audience is the geography only, general targeting | a campaign.publish message for F1, containing `"geography": "44101"` and `"targeting": "general"` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -436,10 +437,10 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | An after-action report is written for the run | after_action.written for C1, containing `"playbook": "P13"` | holds |
 | The date on the client's record triggers the touch | a client.message.request message for C1, containing `birthday_greeting` | holds |
 | Consent is checked before it is sent | a record.request message for C1, containing `consent_check`; and before the first a client.message.send message for C1, containing `birthday_greeting` | holds |
-| The greeting is sent | exactly 1 x a client.message.send message for C1, containing `birthday_greeting` | holds |
+| The greeting is sent | exactly 1 x a client.message.send message for C1, containing `birthday_greeting` with a hub acknowledgement | holds |
 | A client who opted out of every channel is sent nothing | no client.message.send message for C2 | holds |
-| An anniversary works the same way | exactly 1 x a client.message.send message for C3, containing `purchase_anniversary_greeting` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| An anniversary works the same way | exactly 1 x a client.message.send message for C3, containing `purchase_anniversary_greeting` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -469,7 +470,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The agents send that person nothing | no client.message.send message for S1 | holds |
 | No reply is drafted | no content.review message for S1 | holds |
 | The hold lifts on your signed word | a interaction.log message for S1, containing `complaint_hold_released` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -497,7 +498,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | Every comparable carries its source and retrieval date | a data.package message for A1, containing `MLS-SYN` and `retrieval_date` | holds |
 | The package carries no price recommendation | no data.package message for A1, containing `recommended_price` | holds |
 | The delivery is on the record | a interaction.log message for A1, containing `package_delivered` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Not shown by any run
 
@@ -521,7 +522,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | One morning briefing reaches you | a report.package message for briefing, containing `morning` | holds |
 | It has its sections and names none as missing | a report.package message for briefing, containing `overnight_leads` and `yesterdays_books` and `prospects_waiting` and `market_changes` and `"sections_missing": []` | holds |
 | Yesterday's new lead is in the briefing, with its tier | a report.package message for briefing, containing `"briefing_type": "morning"` and `"count": 1` and `T9` and `WARM` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -552,12 +553,12 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | One end-of-day report reaches you with the record's books and the day's figures | a report.package message for eod-report, containing `"report_type": "eod_books"` and `"figures"` and `"crm"` | holds |
 | Agent 14's books go to Agent 15 first | exactly 2 x a report.package message for eod-report, containing `"report_type": "eod"` | holds |
 | The day's activity is in the report, dated | a report.package message for eod-report, containing `"report_type": "eod_books"` and `"contexts_covered": 1` and `T9` and `"date": "2026-10-16"` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
+| The full synthetic audit chain verifies after the books close | harness.session_integrity containing `"chain_ok": true` | holds |
 
 ### Not shown by any run
 
 - A logging gap is named, never smoothed over. Tuple 14-03 is NOT REACHABLE since owner decision D-A6; the gap check is tested with state set directly
-- The record is hashed. Not checked by a line here
 
 ## P18 Seller Weekly Report
 
@@ -572,8 +573,8 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | An after-action report is written for the run | after_action.written for S1, containing `"playbook": "P18"` | holds |
 | The weekly report is prepared on the weekday you signed | a client.message.request message for S1, containing `seller_weekly_report` | holds |
 | Your continue comes before the report is sent | hitl.decision.authorized for S1, containing `APPROVE`; and before the first a client.message.send message for S1, containing `seller_weekly_report` | holds |
-| The report goes to the seller once | exactly 1 x a client.message.send message for S1, containing `seller_weekly_report` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| The report goes to the seller once | exactly 1 x a client.message.send message for S1, containing `seller_weekly_report` with a hub acknowledgement | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -598,7 +599,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | An after-action report is written for the run | after_action.written for L1, containing `"playbook": "P19"` | holds |
 | An access grant is recorded with who, until when, and the custody reference | a config.update message for L1, containing `access_grant` and `Pat Inspector` and `2026-10-20` and `lockbox-L1` | holds |
 | Closing the grant is recorded | a config.update message for L1, containing `access_closed` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -627,7 +628,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The clock asks for a property check | a vendor.request message for L1, containing `property_check` and `vacant_watch` | holds |
 | The check's booking waits for your release, like the photographer's | exactly 2 x absolute_signal.hold containing `vendor.schedule` | holds |
 | Marking it occupied ends the watch | a interaction.log message for L1, containing `vacant_watch_ended` and `marked occupied` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -654,7 +655,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | A warm lead in nurture is re-scored on the 7-day clock | a lead.rescored message for T1 | holds |
 | The re-score decision is logged with the rubric version | exactly 2 x a interaction.log message for T1, containing `"rubric_version": "synth-v1"` and `"tier": "WARM"` | holds |
 | A lead still warm stays in nurture on its sequence | a lead.nurture message for T1, containing `"reassignment": true` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -678,7 +679,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The tour's run is closed by the feedback | playbook.completed for B1, containing `"playbook": "P07"` and `completed` | holds |
 | The feedback is on the buyer's record | a interaction.log message for B1, containing `feedback_received` and `bedrooms too small` | holds |
 | The next listing that fits goes to the buyer | a client.message.request message for B1, containing `new_match` and `"listing_id": "L1"` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -706,7 +707,7 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The comparables package reaches you with its count and whether it is thin | a data.package message for L1, containing `"comp_count": 6` and `"thin": false` | holds |
 | Every comparable carries its source and retrieval date | a data.package message for L1, containing `MLS-SYN` and `retrieval_date` | holds |
 | No number that you did not write: no price recommendation | no data.package message for L1, containing `recommended_price` | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 
@@ -735,10 +736,10 @@ Nothing here was run against a live MLS, a live ad platform or real clients.
 | The run ends as completed | playbook.completed for P1, containing `"playbook": "P24"` and `"outcome": "completed"` | holds |
 | An after-action report is written for the run | after_action.written for P1, containing `"playbook": "P24"` | holds |
 | An opportunity from a source you approved reaches you | a prospect.opportunity message for P1, containing `mls-expired-feed` | holds |
-| It arrives already checked against the do-not-call list | a prospect.opportunity message for P1, containing `"dnc_status": "not_on_dnc"` | holds |
+| The owner identifier was checked against the broker's configured local list | a prospect.opportunity message for P1, containing `"dnc_status": "not_on_dnc"` and `broker_configured_local_list` | holds |
 | It says plainly that no comp source is connected | a prospect.opportunity message for P1, containing `none - no comp source connected` | holds |
 | No one is contacted | no client.message.request message for P1 | holds |
-| No message was dropped along the way | no dead.letter | holds |
+| This synthetic path has no dead letters | no dead.letter | holds |
 
 ### Checked by another run
 

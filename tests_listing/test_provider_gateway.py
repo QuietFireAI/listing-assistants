@@ -69,7 +69,7 @@ def test_provider_gateway_active_services_and_summary():
         assert zillow_sanitized["syndication_auto_push"] is True
 
         summary = gw.generate_onboarding_summary()
-        assert "Active Connected Services: 2" in summary
-        assert "**ZILLOW**: 🟢 CONNECTED" in summary
+        assert "Enabled Provider Configurations: 2" in summary
+        assert "**ZILLOW**: 🟢 CONFIGURED" in summary
         assert "**REDFIN**: ⚪ UNCONFIGURED" in summary
-        assert "**GOOGLE_WORKSPACE**: 🟢 CONNECTED" in summary
+        assert "**GOOGLE_WORKSPACE**: 🟢 CONFIGURED" in summary

@@ -198,6 +198,17 @@ class Spoke17ComplianceFairHousing:
 
         if env.intent == "content.review":
             submitting_agent = env.from_agent
+            if submitting_agent == "04" and payload.get("request_type") == "flagged_copy_review_only":
+                original = payload.get("original_copy")
+                if isinstance(original, str) and original.strip():
+                    findings = self._find_prohibited(original) + self._check_state_rules(
+                        original, payload.get("state"))
+                    self.hub.send(_env("17", "human", "report.package", ctx,
+                                       {"report_type": "flagged_copy_review_only", "findings": findings,
+                                        "ruleset_version": self.ruleset_version,
+                                        "review_status": "reviewed" if self.ruleset is not None
+                                        else "no_ruleset_active", "source_envelope_id": env.envelope_id}))
+                return
             content = payload.get("draft") or payload.get("campaign") or \
                 payload.get("criteria") or payload
 

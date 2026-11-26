@@ -27,7 +27,8 @@ This agent does not qualify, score, nurture, or advise. It captures.
   Agent 20. No phone, web-form or text connector ships in this build; a
   connected system (or the console) sends the envelope.
 - Capture, at minimum: prospect name and contact info; property interest (address, listing ID, or criteria); timeline to transact; budget range; pre-approval status (yes / no / unknown - never inferred).
-- Emit a structured lead object to the Dispatcher (`lead.captured`).
+- Emit `lead.captured` for first capture and `lead.updated` for later facts
+  on the same lead. Keep the broker review for a potential cross-context duplicate.
 - If a field cannot be captured, it stays empty (null; pre-approval is `unknown`) - never estimated, never filled from a prior lead. A low-confidence call transcript empties name, timeline, budget and pre-approval.
 - Capture communication consent at first contact: express opt-in status for text, call, and email, recorded verbatim in the lead object - downstream agents (03, 11, 16) may not message without it. TCPA/CAN-SPAM exposure is liability, not paperwork. In the code (checked 2026-10-12): 03 sends nothing without a "yes" on some channel; 11 sends nothing to a client without a "yes" on some channel at 14 (owner decision 2026-10-12); 16 also follows the opt-out flag on its own client list.
 - On every inbound with contact info, query CRM via `record.request` before creating a new lead object - dedupe against existing contexts; never merge identities without confirmation.
@@ -79,6 +80,7 @@ Dispatcher returns an `ack`.
 | Direction | Route (via 00) | Trigger | Intent |
 |---|---|---|---|
 | OUT | → 02 Lead Qualification | Lead object complete or contact ended | `lead.captured` |
+| OUT | → 02 Lead Qualification | Additional facts on a captured lead | `lead.updated` |
 | OUT | → HITL queue | Legal Line trigger; minor, asks for a person, outside scope, do-not-contact, prior relationship | `escalation.legal_line` |
 | OUT | → HITL queue | Abusive contact | `escalation.complaint` |
 | OUT | → HITL queue | Possible duplicate person held; dedupe never answered | `clarification.request` / HITL hold |

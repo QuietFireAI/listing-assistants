@@ -50,6 +50,7 @@
     "10",
     "11",
     "12",
+    "13",
     "14",
     "17"
    ],
@@ -359,10 +360,10 @@
    "ends": [
     {
      "intent": "interaction.log",
-     "from": "16",
+     "from": "07",
      "to": "14",
      "eq": {
-      "kind": "post_close_checkin_sent"
+      "kind": "post_close_handoff_recorded"
      }
     }
    ],
@@ -399,6 +400,21 @@
      "eq": {
       "agent": "02",
       "task_intent": "lead.captured"
+     }
+    },
+    {
+     "audit": "decision.lead",
+     "eq": {
+      "agent": "02",
+      "task_intent": "lead.updated"
+     }
+    },
+    {
+     "intent": "interaction.log",
+     "from": "02",
+     "to": "14",
+     "in": {
+      "reason": ["demands_human", "existing_broker_handoff"]
      }
     }
    ],
@@ -539,6 +555,7 @@
     "10",
     "14",
     "15",
+    "17",
     "18",
     "19"
    ],
