@@ -18,6 +18,16 @@ Open **Windows PowerShell** and paste:
 iex (irm https://raw.githubusercontent.com/QuietFireAI/listing-assistants/main/install.ps1)
 ```
 
+For a reviewed test build, substitute its full GitHub commit SHA below.
+The installer script and application will come from the same revision.
+
+```powershell
+$reviewedCommit = "PASTE_FULL_COMMIT_SHA"
+$env:LA_REF = $reviewedCommit
+iex (irm "https://raw.githubusercontent.com/QuietFireAI/listing-assistants/$reviewedCommit/install.ps1")
+Remove-Item Env:LA_REF
+```
+
 No admin rights and no Python of your own are needed. Everything goes into
 one folder, `%LOCALAPPDATA%\ListingAssistants`:
 
@@ -42,7 +52,8 @@ Start with **ListingAssistants Playbook Show**. It opens on
 `http://127.0.0.1:8765` and starts with an empty office. If a browser
 does not open, visit the address manually while the launcher is running.
 Use [Demo readiness](docs/DEMO_READINESS.md) for the first three walkthroughs
-and the evidence to check in each one.
+and the [operator testing playbook](docs/TESTING_PLAYBOOK.md) for the full
+checklist and the buyer journey.
 
 Close the Broker Desk and Playbook Show before updating.
 Review the version you intend to install before rerunning the installer.

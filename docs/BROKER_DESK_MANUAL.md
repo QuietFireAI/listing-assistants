@@ -440,6 +440,10 @@ your move, and you press Send, Continue or Cancel on the card as you would
 for real. When a playbook ends, its after-action report opens under the
 banner. `--fresh` starts again from P01.
 
+The [operator testing playbook](TESTING_PLAYBOOK.md) gives each run an
+observable checklist and includes a separate buyer journey in a fresh
+scripted Desk.
+
 ## 13. Limits to know
 
 - **Messages are recorded, not delivered.** MLS, email and SMS are not

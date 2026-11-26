@@ -20,6 +20,48 @@ SCENE4 = os.path.join(ROOT, "scenes", "scene04_new_listing.jsonl")
 LOGIN = "broker@example.test"
 
 
+@pytest.mark.parametrize("decision", ["continue", "cancel"])
+def test_buyer_journey_waits_for_the_brokers_closing_decision(tmp_path, monkeypatch, decision):
+    sys.path.insert(0, os.path.join(ROOT, "synth", "tuples"))
+    import run_tuples as runner
+
+    state, _ = live_state(tmp_path)
+    monkeypatch.setenv("LISTING_CLOCK_NOW", runner.CLOCK_NOW)
+    spec, = runner.load_specs(["BUYER-01"], spec_set="journeys")
+    script = tmp_path / "buyer.jsonl"
+    script.write_text("\n".join(runner.session_lines(spec)) + "\n", encoding="utf-8")
+    desk = desk_mod.Desk(state, runner.CONFIG, scripts=[str(script)])
+    try:
+        for _ in range(len(runner.session_lines(spec)) + 1):
+            view = desk.state()
+            if view["showcase"]["waiting_for_you"]:
+                break
+            result = desk.act({"action": "showcase.step"})
+            assert not result.get("error"), result
+        else:
+            pytest.fail("the closing decision did not stop the script")
+
+        wait, = [item for item in view["needs_you"] if item["type"] == "wait"
+                 and item["ctx"] == "BUYER-DEMO"]
+        assert "inspection" in str(wait)
+        assert not any(e.get("intent") == "transaction.closed" for e in desk.sw.hub.audit.read())
+        result = desk.act({"action": "decide", "id": wait["id"], "decision": decision})
+        assert not result.get("error"), result
+        events = desk.sw.hub.audit.read()
+        if decision == "continue":
+            idx = runner.ctx_index(events)
+            failed = [check for check in spec["expect"] if not runner.check(events, idx, check)[0]]
+            assert not failed, failed
+            for playbook in ("P09", "P10"):
+                assert runner.completed_run_ids(events, playbook, "BUYER-DEMO")
+        else:
+            assert not any(e.get("intent") == "transaction.closed" for e in events)
+            assert any(e.get("payload", {}).get("kind") == "closing_left_open" for e in events)
+        assert desk.sw.hub.audit.verify_chain()["ok"]
+    finally:
+        desk.close()
+
+
 def live_state(tmp_path):
     """A broker's own folder: key from `console.py init`, name from
     `console.py onboard`, and a ratified copy of the scenes' vendor roster."""

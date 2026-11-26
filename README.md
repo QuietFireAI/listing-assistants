@@ -407,8 +407,9 @@ evaluation release: it shows how the work is routed, held and recorded.
 - **Playbooks.** The [success criteria](docs/PLAYBOOK_SUCCESS_CRITERIA.md)
   link the 24 synthetic scenarios to their supporting tuple checks and identify
   unbuilt or unverified parts. P16 and P17 still need owner sign-off on their
-  run tables. [Demo readiness](docs/DEMO_READINESS.md) describes the first drive
-  and the evidence to look for at each gate.
+  run tables. The [operator testing playbook](docs/TESTING_PLAYBOOK.md)
+  gives each scenario a check-off card and ends with one continuous buyer journey.
+  [Demo readiness](docs/DEMO_READINESS.md) describes the first drive.
 - **Tuples.** The [tuple report](synth/tuples/REPORT.md) records the latest
   run, including exercised, unreachable, unbuilt and retired cases.
 - **Morning briefing.** The conflict list omits ordinary listing status

@@ -12,6 +12,7 @@ afterwards. Every spec runs in its own fresh state folder, through
     python synth/tuples/run_tuples.py --agent 01      # one agent's tuples
     python synth/tuples/run_tuples.py --show 01-02    # print the session file for one tuple, to run it yourself
     python synth/tuples/run_tuples.py --set playbooks # every playbook, start to end, writes synth/playbooks/REPORT.md
+    python synth/tuples/run_tuples.py --set journeys BUYER-01 # one buyer from inquiry to recorded closing
 
 A spec line:
   {"id": "01-02", "agent": "01", "tuple": "(prospect refuses consent, ...)",
@@ -68,7 +69,9 @@ SETUP = os.path.join(HERE, "setup.jsonl")
 # its end, in synth/playbooks/specs/, reported to synth/playbooks/REPORT.md
 SPEC_SETS = {"tuples": (os.path.join(HERE, "specs"), os.path.join(HERE, "REPORT.md")),
              "playbooks": (os.path.join(ROOT, "synth", "playbooks", "specs"),
-                           os.path.join(ROOT, "synth", "playbooks", "REPORT.md"))}
+                           os.path.join(ROOT, "synth", "playbooks", "REPORT.md")),
+             "journeys": (os.path.join(ROOT, "synth", "journeys", "specs"),
+                          os.path.join(ROOT, "synth", "journeys", "REPORT.md"))}
 
 
 def load_specs(selected=None, agent=None, spec_set="tuples"):
@@ -467,7 +470,7 @@ def main(argv=None):
     ap.add_argument("--show", default=None, metavar="ID")
     ap.add_argument("--jobs", type=int, default=max(1, min(4, os.cpu_count() or 1)))
     ap.add_argument("--set", dest="spec_set", choices=sorted(SPEC_SETS), default="tuples",
-                    help="tuples (default) or playbooks: one session per playbook, start to end")
+                    help="tuples (default), playbooks, or multi-playbook journeys")
     ap.add_argument("--report", default=None)
     args = ap.parse_args(argv)
     if args.report is None:

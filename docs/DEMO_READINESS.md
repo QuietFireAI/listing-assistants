@@ -5,6 +5,8 @@ checks establishes the covered behavior in this build. It leaves the
 broker's sign-off, unbuilt steps and live integrations as separate decisions.
 See [verified scenario criteria](PLAYBOOK_SUCCESS_CRITERIA.md) and the
 [tuple report](../synth/tuples/REPORT.md).
+Use the [operator testing playbook](TESTING_PLAYBOOK.md) as a run sheet for
+all 24 cards and the buyer journey.
 
 ## First drive
 
