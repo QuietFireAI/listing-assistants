@@ -32,13 +32,13 @@ def test_missing_drawer_and_unsafe_ids_name_the_problem(tmp_path):
         d.store_file("04", "secrets", "x.md", "x")
 
 
-def test_has_drawer_requires_a_real_directory_under_the_root(tmp_path, monkeypatch):
+def test_has_drawer_requires_a_real_directory_under_the_root(tmp_path, monkeypatch, make_symlink):
     root = tmp_path / "drawers"
     m = ClientDrawerManager(str(root))
     assert m.has_drawer("ctx-a") is False
     elsewhere = tmp_path / "elsewhere" / "ctx-b"
     elsewhere.mkdir(parents=True)
-    os.symlink(elsewhere, root / "ctx-b")              # symlinked drawer dir is not a drawer
+    make_symlink(elsewhere, root / "ctx-b", target_is_directory=True)
     assert m.has_drawer("ctx-b") is False
     (tmp_path / "ctx-c").mkdir()                       # same name outside the root is not a drawer
     monkeypatch.chdir(tmp_path)

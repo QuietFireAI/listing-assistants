@@ -122,6 +122,14 @@ def test_a_run_starts_steps_ends_and_writes_its_report(tmp_path):
     assert "data.package: executed=yes" in text and "## playbook table\n- P15: RATIFIED" in text
     assert w["sha256"] and w["outcome"] == "completed"
 
+    # Without the result handler the package is recorded but never delivered.
+    sw.hub.handlers.pop("human")
+    sw.hub.send(_comp("A2", playbook="P15"))
+    [undelivered] = [r for r in sw.runs.runs.values() if r["ctx"] == "A2"]
+    assert undelivered["status"] == "open"
+    assert any(step["status"] == "dead.letter" for step in undelivered["steps"])
+    assert not _kinds(sw, "after_action.written", "A2")
+
 
 def test_an_unsigned_authority_starts_nothing_the_hub_refuses_it(tmp_path):
     sw, signer = _swarm(tmp_path)

@@ -19,6 +19,20 @@ _ACCESS_REQUEST_WORDS = ("let them in", "access code", "lockbox combo",
                         "gate code", "just let", "combo for the")
 
 
+def seller_report_setting_problems(cfg):
+    problems = []
+    if not isinstance(cfg, dict) or set(cfg) != {"weekday", "listings"}:
+        problems.append('expected {"weekday": "<day>", "listings": {"<listing_id>": "<seller context>"}}')
+    else:
+        if str(cfg["weekday"]).lower() not in _WEEKDAYS:
+            problems.append(f"weekday {cfg['weekday']!r} is not a day name")
+        lst = cfg["listings"]
+        if not isinstance(lst, dict) or not lst or not all(
+                isinstance(k, str) and k and isinstance(v, str) and v for k, v in lst.items()):
+            problems.append("listings must map each listing id to the seller's context id")
+    return problems
+
+
 def _env(frm, to, intent, ctx, payload, confidence=UNKNOWN):
     return Envelope(from_agent=frm, to_agent=to, intent=intent,
                     client_context_id=ctx, payload=payload,
@@ -176,16 +190,7 @@ class Spoke06ShowingScheduler:
 
     def _configure_seller_reports(self, env: Envelope) -> None:
         cfg = env.payload.get("seller_reports")
-        problems = []
-        if not isinstance(cfg, dict) or set(cfg) != {"weekday", "listings"}:
-            problems.append('expected {"weekday": "<day>", "listings": {"<listing_id>": "<seller context>"}}')
-        else:
-            if str(cfg["weekday"]).lower() not in _WEEKDAYS:
-                problems.append(f"weekday {cfg['weekday']!r} is not a day name")
-            lst = cfg["listings"]
-            if not isinstance(lst, dict) or not lst or not all(
-                    isinstance(k, str) and k and isinstance(v, str) and v for k, v in lst.items()):
-                problems.append("listings must map each listing id to the seller's context id")
+        problems = seller_report_setting_problems(cfg)
         if problems:
             self.hub.send(_env("06", "queue", "clarification.request", env.client_context_id,
                                {"reason": "seller_reports setting rejected", "problems": problems}))

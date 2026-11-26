@@ -110,6 +110,8 @@ class Manners(_Part):
 
 
 class Decision(_Part):
+    records_lead_decisions = True
+
     def __init__(self, peer):
         super().__init__(peer)
         object.__setattr__(self, "_allow_external", False)

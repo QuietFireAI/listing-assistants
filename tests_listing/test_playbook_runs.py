@@ -54,6 +54,18 @@ def test_one_session_per_playbook():
         assert kinds[:3] == ["playbook.started", "playbook.completed", "after_action.written"]
         assert len(kinds) > 3, f"{s['id']} checks only the run, not the playbook's own evidence"
 
+    first = {"playbook": "P07", "run_id": "first", "client_context_id": "B1"}
+    second = {**first, "run_id": "second"}
+    events = [
+        {**first, "kind": "playbook.started"},
+        {**second, "kind": "playbook.started"},
+        {**second, "kind": "playbook.completed", "outcome": "completed"},
+        {**first, "kind": "after_action.written"},
+    ]
+    assert run_tuples.completed_run_ids(events, "P07", "B1") == set()
+    events.append({**second, "kind": "after_action.written"})
+    assert run_tuples.completed_run_ids(events, "P07", "B1") == {"second"}
+
 
 def test_every_playbook_line_says_which_part_of_success_it_checks():
     """2026-11-12: each evidence line names, in plain words, the part of the

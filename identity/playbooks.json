@@ -397,7 +397,8 @@
     {
      "audit": "decision.lead",
      "eq": {
-      "agent": "02"
+      "agent": "02",
+      "task_intent": "lead.captured"
      }
     }
    ],
@@ -715,7 +716,8 @@
     {
      "audit": "decision.lead",
      "eq": {
-      "agent": "02"
+      "agent": "02",
+      "task_intent": "lead.rescored"
      }
     }
    ],

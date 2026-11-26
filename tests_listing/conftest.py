@@ -8,4 +8,19 @@ contact window; a test about the time of day sets LISTING_CLOCK_NOW itself
 """
 import os
 
+import pytest
+
 os.environ.setdefault("LISTING_CLOCK_NOW", "2026-10-15T12:00:00")
+
+
+@pytest.fixture
+def make_symlink():
+    def create(target, link, *, target_is_directory=False):
+        try:
+            os.symlink(target, link, target_is_directory=target_is_directory)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                pytest.skip("Windows requires Developer Mode or permission to create symlinks")
+            raise
+
+    return create

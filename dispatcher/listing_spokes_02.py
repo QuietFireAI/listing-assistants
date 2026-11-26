@@ -58,6 +58,17 @@ def engine_setting_problems(de) -> list[str]:
     return problems
 
 
+def lead_decision_record(ctx, res, floor):
+    return {
+        "agent": "02", "client_context_id": ctx, "engine": res.get("engine"),
+        "coprocessor_status": res.get("coprocessor_status"),
+        "is_fallback": res.get("is_fallback"), "status": res.get("status"),
+        "tier": res.get("tier"), "score": res.get("score"),
+        "confidence": res.get("confidence"), "floor": floor,
+        "fallback_reason": res.get("fallback_reason"),
+    }
+
+
 class Spoke02LeadQualification:
     """Scores leads on readiness; assigns tier; routes hot/warm/dead.
 
@@ -136,7 +147,7 @@ class Spoke02LeadQualification:
         a.allow_external = self.jev_allow_external
         return a
 
-    def _score(self, payload: dict, ctx: str = "") -> tuple[str, int | None, list[str]]:
+    def _score(self, payload: dict, ctx: str = "", task=None) -> tuple[str, int | None, list[str]]:
         """Returns (tier, score_or_None, notes). Tier is UNKNOWN if the
         rubric is absent OR all scoring inputs are unknown - these are
         different reasons but the same tier, per tuple #12. Scoring goes
@@ -148,13 +159,11 @@ class Spoke02LeadQualification:
         adapter = self._adapter()
         res = adapter.evaluate_lead(ctx, payload, self.rubric,
                                     confidence_threshold=self.jev_confidence_floor)
-        self.hub.audit.append("decision.lead", {
-            "agent": "02", "client_context_id": ctx, "engine": res.get("engine"),
-            "coprocessor_status": res.get("coprocessor_status"),
-            "is_fallback": res.get("is_fallback"), "status": res.get("status"),
-            "tier": res.get("tier"), "score": res.get("score"),
-            "confidence": res.get("confidence"), "floor": self.jev_confidence_floor,
-            "fallback_reason": res.get("fallback_reason")})
+        if not getattr(adapter, "records_lead_decisions", False):
+            record = lead_decision_record(ctx, res, self.jev_confidence_floor)
+            if task is not None:
+                record.update(envelope_id=task.envelope_id, task_intent=task.intent)
+            self.hub.audit.append("decision.lead", record)
         tier = res.get("tier")
         if tier not in ("HOT", "WARM", "COLD", "UNKNOWN", "HELD_FOR_CALIBRATION"):
             tier = "HELD_FOR_CALIBRATION"   # an engine answer this agent cannot act on holds
@@ -363,7 +372,7 @@ class Spoke02LeadQualification:
                                    ctx, {"reason": "agent-to-agent inquiry"}))
                 return
 
-            tier, score, notes = self._score(payload, ctx)
+            tier, score, notes = self._score(payload, ctx, task=env)
             if tier == "HELD_FOR_CALIBRATION":
                 self.held_for_calibration[ctx] = {"payload": dict(payload),
                                                   "envelope_id": env.envelope_id,

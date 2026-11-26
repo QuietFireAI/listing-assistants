@@ -430,17 +430,6 @@ class RunTracker:
         self._attribute(env)
         return None
 
-    def _attribute_one(self, rid: str, env: Envelope):
-        run = self.runs[rid]
-        n = len(run["steps"]) + 1
-        run["steps"].append({"step": n, "agent": f"{env.from_agent}->{env.to_agent}",
-                             "intent": env.intent, "envelope_id": env.envelope_id,
-                             "status": "ends this run before delivery"})
-        self._log("playbook.step", {"playbook": run["playbook"], "run_id": rid,
-                                    "client_context_id": run["ctx"], "step": n,
-                                    "envelope_id": env.envelope_id,
-                                    "note": f"{env.from_agent}->{env.to_agent} {env.intent} (ends the run)"})
-
     def _attribute(self, env: Envelope):
         """Records the message as the next step of every open run on its
         client that it involves, in the order messages are sent."""
@@ -453,7 +442,8 @@ class RunTracker:
             run = self.runs[rid]
             if run["status"] != "open" and not run.get("tail"):
                 continue
-            if env.envelope_id != run["start_envelope"] and not self._involves(run, env):
+            if (env.envelope_id != run["start_envelope"] and not self._involves(run, env)
+                    and not self.table.ends_on(run["playbook"], env)):
                 continue
             n = len(run["steps"]) + 1
             run["steps"].append({"step": n, "agent": f"{env.from_agent}->{env.to_agent}",
@@ -475,14 +465,9 @@ class RunTracker:
         ctx = env.client_context_id
         for rid in self.open_runs(ctx):
             old = self.runs[rid]["playbook"]
-            if old in self.table.playbooks[pid].get("supersedes", []):
-                # the message that starts the next playbook may also be the
-                # one that ends this one (P03's timeline is P09's start)
-                if self.table.ends_on(old, env):
-                    self._attribute_one(rid, env)
-                    self._end(rid, "completed", f"ended on {env.intent}; {pid} starts on it")
-                else:
-                    self._end(rid, "handed_on", f"{pid} started on {env.intent}")
+            if (old in self.table.playbooks[pid].get("supersedes", [])
+                    and not self.table.ends_on(old, env)):
+                self._end(rid, "handed_on", f"{pid} started on {env.intent}")
         self.counter += 1
         rid = f"{pid}-{ctx}-{self.counter}"
         self.runs[rid] = {"run_id": rid, "playbook": pid, "ctx": ctx, "status": "open",
@@ -524,9 +509,9 @@ class RunTracker:
                 self._halt_on_track(rid, env, res)
                 continue
             single = self.table.playbooks[run["playbook"]].get("single_message")
-            # a message held for your release has not happened yet: it ends
-            # the run when you release it (P12 walkthrough 2026-10-21)
-            if status == "held":
+            # A terminal message counts only after delivery. Held messages can
+            # still end the run when the broker releases and the hub acks them.
+            if status != "ack":
                 continue
             if (single and first) or (not first and self.table.ends_on(run["playbook"], env)):
                 self._end(rid, "completed", None)
@@ -547,8 +532,13 @@ class RunTracker:
                 open_here.add(pid)
         for rid in self.open_runs(ctx):
             run = self.runs[rid]
-            if run["status"] == "open" and self.table.ends_on_audit(run["playbook"], kind, rec):
-                self._end(rid, "completed", None)
+            if run["status"] != "open" or not self.table.ends_on_audit(run["playbook"], kind, rec):
+                continue
+            if kind == "decision.lead" and not any(
+                run_id == rid for run_id, _ in self._pending.get(rec.get("envelope_id"), ())
+            ):
+                continue
+            self._end(rid, "completed", None)
 
     def _halt_on_track(self, rid: str, env: Envelope, res: dict):
         run = self.runs[rid]

@@ -65,9 +65,15 @@ ONLY_FOR = {
 # 2026-11-03 (audit 39): the drawer.* lines are written by the dispatcher's
 # own file_record, never by an agent, so an agent cannot forge a filing
 AGENT_NOTE_KINDS = frozenset({
-    "config.load", "decision.lead", "decision.engine", "drafting.mode",
+    "config.load", "decision.engine", "drafting.mode",
     "drafting.model_used", "drafting.model_unavailable", "sweep.error",
     "handoff.failed", "config.unchanged", "config.unrecognized"})
+_COMPLAINT_TASKS = {
+    "01": {"lead.inbound", "lead.signal"},
+    "11": {"client.reply"},
+    "20": {"social.mention"},
+}
+
 
 CALL_TIMEOUT_S = 120.0
 
@@ -188,7 +194,7 @@ class RemoteSpoke:
         signed = _signed_allow_external(env.to_record()) if self._portal_id == "02" else None
         if signed is not None:
             team.allow_external = signed
-        with team.handling(self._portal_id, env.client_context_id):
+        with team.handling(self._portal_id, env.client_context_id, env):
             out = team.call(self._portal_id, "deliver", {"envelope": env}, message=env)
         self._portal_apply(out.get("state"))
         if out.get("tick_results"):
@@ -243,11 +249,11 @@ class Team:
         os.makedirs(sockets_dir, exist_ok=True)
 
     @contextlib.contextmanager
-    def handling(self, agent_id: str, ctx):
+    def handling(self, agent_id: str, ctx, env=None):
         """While an agent handles a message (or a decision on its hold), the
         client it is for."""
         stack = self.active.setdefault(agent_id, [])
-        stack.append(ctx)
+        stack.append((ctx, env))
         try:
             yield
         finally:
@@ -418,6 +424,38 @@ class Team:
                 self.violation(aid, "impersonation", f"{what} names agent {field_value!r}")
                 raise Refused(f"agent {aid} cannot act as agent {field_value}")
 
+        def current_task():
+            stack = self.active.get(aid)
+            return stack[-1] if stack else (None, None)
+
+        def seller_report_allowed(task, ctx, intent, payload):
+            if (aid != "06" or task is None or task.from_agent != "clock"
+                    or task.intent != "clock.tick" or intent != "client.message.request"):
+                return False
+            checks = task.payload.get("checks")
+            if checks is not None and "seller_weekly_report" not in checks:
+                return False
+            report = payload.get("report")
+            if not isinstance(report, dict) or not isinstance(report.get("listing_id"), str):
+                return False
+            if report.get("week_ending") != task.payload.get("today"):
+                return False
+
+            from datetime import date
+            from .listing_spokes_06 import _WEEKDAYS, seller_report_setting_problems
+
+            for entry in reversed(hub.audit.read()):
+                if (entry.get("kind") != "envelope.persisted" or entry.get("intent") != "config.update"
+                        or entry.get("to_agent") != "06"):
+                    continue
+                config = entry["payload"].get("seller_reports")
+                if seller_report_setting_problems(config):
+                    continue
+                day = date.fromisoformat(task.payload["today"]).weekday()
+                return (_WEEKDAYS[day] == config["weekday"].lower()
+                        and config["listings"].get(report["listing_id"]) == ctx)
+            return False
+
         def send(envelope):
             live("send")
             if not isinstance(envelope, Envelope):
@@ -444,6 +482,14 @@ class Team:
 
         def escalate(queue, record):
             live("escalate")
+            as_me(record.get("agent"), "an escalation")
+            if queue == "escalation.complaint":
+                ctx, task = current_task()
+                if (task is None or task.intent not in _COMPLAINT_TASKS.get(aid, ())
+                        or record.get("client_context_id") != ctx):
+                    self.violation(aid, "complaint_context", "complaint outside an authorized task")
+                    raise Refused("complaints require an authorized intake task")
+                record = {**record, "agent": aid, "envelope_id": task.envelope_id}
             return hub.escalate(queue, record)
 
         def log_note(kind, data):
@@ -475,10 +521,11 @@ class Team:
         def file_record(agent_id, ctx, category, name, record, identity=None):
             live("file_record")
             as_me(agent_id, "a drawer filing")
-            if ctx not in self.active.get(aid, []):
+            active_contexts = [context for context, _ in self.active.get(aid, ())]
+            if ctx not in active_contexts:
                 self.violation(aid, "drawer_context",
                                f"filed into client {ctx!r}'s drawer while handling "
-                               f"{self.active.get(aid) or 'no message'}")
+                               f"{active_contexts or 'no message'}")
                 raise Refused(f"agent {aid} files only for the client it is handling")
             from .drawer_filing import file_record as _file
             from .handoff_guard import guard
@@ -488,6 +535,12 @@ class Team:
                  required_decision="APPROVE_OR_REJECT"):
             live("hold")
             as_me(agent_id, "a hold")
+            ctx, task = current_task()
+            if (not isinstance(client_context_id, str) or not client_context_id
+                    or (client_context_id != ctx and not seller_report_allowed(
+                        task, client_context_id, paused_intent, original_payload))):
+                self.violation(aid, "hold_context", "hold outside an authorized client context")
+                raise Refused("holds require an authorized client context")
             return hub.hitl.pause_operation(client_context_id, aid, paused_intent, reason,
                                             original_payload, required_decision=required_decision)
 
@@ -514,8 +567,20 @@ class Team:
 
         def decide(client_context_id, payload, rubric, confidence_threshold, allow_external):
             live("decide")
-            return _adapter(allow_external).evaluate_lead(
-                client_context_id, payload, rubric, confidence_threshold=confidence_threshold)
+            ctx, task = current_task()
+            if (task is None or task.intent not in {"lead.captured", "lead.rescored"}
+                    or client_context_id != ctx or payload != task.payload):
+                self.violation(aid, "decision_context", "lead decision outside an authorized task")
+                raise Refused("lead decisions require an authorized qualification task")
+            result = _adapter(allow_external).evaluate_lead(
+                ctx, task.payload, rubric, confidence_threshold=confidence_threshold)
+            from .listing_spokes_02 import lead_decision_record
+            hub.audit.append("decision.lead", {
+                **lead_decision_record(ctx, result, confidence_threshold),
+                "envelope_id": task.envelope_id,
+                "task_intent": task.intent,
+            })
+            return result
 
         def decision_status(allow_external):
             live("decision_status")

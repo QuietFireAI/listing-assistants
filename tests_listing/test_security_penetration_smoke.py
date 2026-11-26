@@ -89,15 +89,14 @@ def test_client_drawer_path_traversal_attack_blocked(tmp_path):
                                   acting_client_context_id="alice")
 
 
-def test_drawer_symlink_escape_blocked(tmp_path):
+def test_drawer_symlink_escape_blocked(tmp_path, make_symlink):
     """A symlink planted inside a drawer cannot carry a write outside it."""
     root = tmp_path / "drawers"
     mgr = ClientDrawerManager(str(root))
     alice = mgr.provision_drawer("alice", "Alice", "1 Oak")
     target = tmp_path / "loot"
     target.mkdir()
-    os.symlink(str(target / "stolen.txt"),
-               os.path.join(alice.drawer_path, "artifacts", "link.txt"))
+    make_symlink(target / "stolen.txt", os.path.join(alice.drawer_path, "artifacts", "link.txt"))
     with pytest.raises(ComminglingBreachError):
         alice.store_file("04", "artifacts", "link.txt", "secret")
     assert not (target / "stolen.txt").exists()

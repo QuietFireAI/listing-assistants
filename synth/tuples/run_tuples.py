@@ -184,6 +184,23 @@ def check(entries, idx, c):
     return ok, len(hits)
 
 
+def completed_run_ids(entries, playbook, context=None):
+    started, completed, reported = set(), set(), set()
+    for entry in entries:
+        if (entry.get("playbook") != playbook or not entry.get("run_id")
+                or (context is not None and entry.get("client_context_id") != context)):
+            continue
+        run_id = entry["run_id"]
+        if entry["kind"] == "playbook.started":
+            started.add(run_id)
+        elif entry["kind"] == "playbook.completed" and entry.get("outcome") == "completed":
+            if run_id in started:
+                completed.add(run_id)
+        elif entry["kind"] == "after_action.written" and run_id in completed:
+            reported.add(run_id)
+    return reported
+
+
 def run_one(spec, template, workdir):
     if spec.get("status") in ("NOT BUILT", "NOT REACHABLE", "RETIRED") and not spec.get("lines"):
         return {"id": spec["id"], "result": spec["status"], "why": spec.get("why", "")}
@@ -220,6 +237,13 @@ def run_one(spec, template, workdir):
         checks.append({"check": c, "ok": ok, "found": n})
         if not ok:
             failed.append({"check": c, "found": n})
+    start_context = next((c.get("ctx") for c in spec.get("expect", [])
+                          if c["kind"] == "playbook.started"), None)
+    if spec.get("agent") == "PLAYBOOK" and not completed_run_ids(entries, spec["id"], start_context):
+        lifecycle = {"kind": "playbook lifecycle", "says": "One run starts, completes and writes its report"}
+        failure = {"check": lifecycle, "found": 0}
+        failed.append(failure)
+        checks.append({**failure, "ok": False})
     errors = summary.get("errors", 0)
     if failed:
         return {"id": spec["id"], "result": "VARIANCE", "failed": failed, "errors": errors,
