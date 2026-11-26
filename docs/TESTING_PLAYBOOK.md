@@ -94,7 +94,7 @@ the broker owns.
 **Run.** `python synth/tuples/run_tuples.py --set playbooks P06`
 
 - [ ] Advance buyer criteria, listing setup, and the first clock check. The broker sees the missing agreement and the match waits.
-- [ ] Advance the signed on-file setting, then the next clock check. One match reaches the buyer's Outbox.
+- [ ] Advance the signed on-file setting, then the next clock check. One buyer-match message reaches the Outbox.
 - [ ] The report shows the signed agreement setting before the match release.
 
 ## P07 — Tour Day Coordination
@@ -310,7 +310,7 @@ When you finish, stop the Desk and close the demo PowerShell window.
 |---|---|
 | ☐ Inquiry and qualification | The lead is captured with consent, scored HOT and queued with the five-minute call window. This is a broker handoff. Advance the acknowledgement and then the separate signed setting that resolves the open escalation. The call belongs to the broker. |
 | ☐ Buyer representation gate | The first tour request raises a clarification because the agreement is missing. Check that there is no calendar confirmation. Advance the signed agreement and identity settings, then the second request. One calendar entry and one buyer confirmation appear for the specified time. |
-| ☐ Tour and offer advice | Advance the next-day contact check and the buyer reply. Feedback is filed on the buyer's record. The later question about offering over asking reaches the legal-line queue. The broker handles advice and negotiation. |
+| ☐ Tour and offer advice | Advance the next-day contact check and the buyer reply. Feedback appears on the buyer's record. The later question about offering over asking reaches the legal-line queue. The broker handles advice and negotiation. |
 | ☐ Offer and acceptance | Advance the broker's received and accepted entries. Each reaches the human review queue. The entries record human-supplied facts about the offer. |
 | ☐ Contract dates and inspection | Advance the signed timeline. Calendar items appear and the next-steps template reaches the Outbox. An inspector request needs a broker because the synthetic roster has no approved inspector. Leave inspection open for the final test. |
 | ☐ True closing decision | Advance the settlement statement. Check its filing and the **Continue / Cancel** card naming inspection. Even with the statement on file, the deal stays open until the broker signs a decision about the outstanding milestone. |
@@ -318,6 +318,4 @@ When you finish, stop the Desk and close the demo PowerShell window.
 | ☐ Cancel control | Start a fresh demo office and repeat through the closing card. Press **Cancel**. The record shows closing left open and none of the three close handoffs occurs. |
 
 After you stop the Desk, `python tools/console.py verify` in the same
-PowerShell window checks the demo office audit. If the terminal reports a
-wait, use the named reason and the relevant agent rather than approving a
-different card.
+PowerShell window checks the demo office audit.
