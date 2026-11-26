@@ -1,62 +1,18 @@
-"""The test counts the docs state match the suite (2026-10-14). The counts
-went stale more than once; now a wrong number fails CI instead of shipping.
-
-One test runs on Windows only and one on Linux / macOS only (2026-10-14:
-the state-folder permission check), so every system reports
-(collected - 1) passed and 1 skipped."""
-import importlib.util
-import os
+"""Keep current test instructions free of platform-dependent test totals."""
 import re
-import subprocess
-import sys
+from pathlib import Path
 
-import pytest
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-UNIX = ["README.md", "RELEASE_NOTES.md", "OPERATOR_TESTING_GUIDE.md", "docs/OPERATOR_TUNING_GUIDE.md",
-        "docs/OPERATOR_TESTING_MANUAL.md", "docs/START_HERE.md", "docs/BROKER_DESK_TESTING_GUIDE.md"]
-
-
-def collected():
-    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p",
-                          "no:cacheprovider", "tests_listing/"], cwd=ROOT,
-                         capture_output=True, text=True).stdout
-    m = re.search(r"(\d+) tests? collected", out)
-    assert m, out[-500:]
-    return int(m.group(1))
+ROOT = Path(__file__).resolve().parents[1]
+TEST_GUIDES = (
+    "README.md", "RELEASE_NOTES.md", "OPERATOR_TESTING_GUIDE.md",
+    "QUICKSTART_WINDOWS.md", "docs/OPERATOR_TUNING_GUIDE.md",
+    "docs/OPERATOR_TESTING_MANUAL.md", "docs/START_HERE.md",
+    "docs/BROKER_DESK_TESTING_GUIDE.md",
+)
 
 
-def text(name):
-    return open(os.path.join(ROOT, name), encoding="utf-8").read()
-
-
-# the docs give the counts for the documented install (requirements.txt); some
-# test modules skip themselves without these, so the count differs there (the
-# pillars are part of the code since 2026-10-20, so they are not listed)
-INSTALL = ["mcp", "cryptography"]
-
-
-def test_the_documented_test_counts_match_the_suite():
-    missing = [m for m in INSTALL if importlib.util.find_spec(m) is None]
-    if missing:
-        pytest.skip(f"counts are documented for the full install; missing {missing}")
-    n = collected()
-    found = {}
-    for name in UNIX:
-        found[name] = [int(x) for x in re.findall(r"(\d{3,}) passed, 1 skipped", text(name))]
-        assert found[name], f"{name}: no 'N passed, 1 skipped' line"
-    windows = {
-        "QUICKSTART_WINDOWS.md": re.findall(r"Expected: `(\d+) passed, 1 skipped`",
-                                            text("QUICKSTART_WINDOWS.md")),
-        "docs/BROKER_DESK_TESTING_GUIDE.md": re.findall(r"`(\d+) passed, 1 skipped` on Windows",
-                                                        text("docs/BROKER_DESK_TESTING_GUIDE.md")),
-    }
-    totals = {
-        "SKILL.md": re.findall(r"a test suite \((\d+) tests", text("SKILL.md")),
-        "docs/TUNING_MANUAL.md": re.findall(r"20 spokes, (\d+) tests", text("docs/TUNING_MANUAL.md")),
-    }
-    wrong = {k: v for k, v in found.items() if any(x != n - 1 for x in v)}
-    wrong.update({k: v for k, v in windows.items() if not v or any(int(x) != n - 1 for x in v)})
-    wrong.update({k: v for k, v in totals.items() if not v or any(int(x) != n for x in v)})
-    assert not wrong, f"collected {n}: expected {n - 1} passed + 1 skipped on every system; found {wrong}"
+def test_current_testing_docs_do_not_pin_platform_dependent_counts():
+    fixed_counts = re.compile(r"\b[\d,]+ passed, [\d,]+ skipped\b")
+    stale = [name for name in TEST_GUIDES
+             if fixed_counts.search((ROOT / name).read_text(encoding="utf-8"))]
+    assert not stale, f"Use the current pytest summary instead of a fixed pass/skip count in {stale}"

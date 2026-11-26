@@ -427,11 +427,11 @@ evaluation release: it shows how the work is routed, held and recorded.
 
 ## Current limits
 
-- **External adapters queue until connected.** Client sends, vendor bookings
-  and ad publishes stay visibly queued until you wire your providers
-  (`docs/TUNING_MANUAL.md`). No MLS or listing portal is connected: Agent 05
-  keeps its own listing record, and entering and checking the listing on the
-  MLS stays with you. Text-message pages are off until you run
+- **Provider adapters still need implementation.** Client sends, vendor
+  bookings and ad publishes land in the local Outbox after release. The
+  provider registry stores settings only. Adding credentials does not turn
+  on delivery. Agent 05 keeps its own listing record. Enter and check
+  listings on the MLS yourself. Text-message pages are off until you run
   `python tools/console.py pager` with your Twilio details; a page carries
   the queue name and client context id only.
 - **Signer identities need an identity provider.** `config/authority_signers.json`
@@ -449,13 +449,19 @@ evaluation release: it shows how the work is routed, held and recorded.
 
 ## Install and verify
 
-Python 3.10 or newer (3.12 recommended) and `git`.
+For a first drive on Windows, follow [the Windows Quickstart](QUICKSTART_WINDOWS.md)
+and start with **ListingAssistants Playbook Show** on synthetic records.
+The installer creates a private Python environment and an attested Broker
+Desk. The Playbook Show has its own state and scripted settings. Your
+Broker Desk starts with an empty office.
+
+For a manual source checkout, use Python 3.10 or newer (3.12 recommended) and `git`.
 
 ```bash
 git clone https://github.com/QuietFireAI/listing-assistants.git
 cd listing-assistants
 pip install -r requirements.txt
-python -m pytest tests_listing/        # expect: 1410 passed, 1 skipped
+python -m pytest tests_listing/
 ```
 
 The suite includes the 24 playbook end-to-end tests, a full-swarm test for
@@ -521,9 +527,8 @@ its own licence (`THIRD_PARTY_NOTICES.md`).
 python tools/desk.py                 # your desk, on console-state/
 python tools/desk.py --showcase      # replays the ten operator scenes on synthetic data,
                                      # stopping at every Send / Continue / Cancel for you
+python tools/desk.py --playbooks     # the 24 playbooks in separate synthetic offices
 python tools/desk.py --lan           # open it from a tablet (link with an access code)
-python tools/desk.py --config-dir scenes/config --script scenes/scene04_new_listing.jsonl
-                                     # your desk, with a test script played in, stopping at your moves
 ```
 
 Every part and button is explained, with pictures, in

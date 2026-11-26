@@ -37,8 +37,18 @@ two shortcuts are on your desktop:
 - **ListingAssistants Playbook Show**: all 24 playbooks played on synthetic
   data, one fresh office each, stopping when it is your move (docs\BROKER_DESK_MANUAL.md, section 12a).
 
-Run the same line again to update: your records and key are kept, and the
-new install is attested with your key. To remove everything, delete the
+Start with **ListingAssistants Playbook Show**. It opens on
+`http://127.0.0.1:8766`. The regular Broker Desk opens on
+`http://127.0.0.1:8765` and starts with an empty office. If a browser
+does not open, visit the address manually while the launcher is running.
+
+Close the Broker Desk and Playbook Show before updating.
+Review the version you intend to install before rerunning the installer.
+It replaces the application and Python environment, keeps `state\` and
+attests the new installation with your key. Keep your reviewed office
+configuration outside the `app/` folder and point the Desk at it with
+`--config-dir`. The update replaces files under `app/`, including any
+configuration saved there. To remove everything, delete the
 folder and the two shortcuts. Nothing reaches the outside world yet: client
 messages, vendor bookings and ads stop in the desk's Outbox, marked not sent.
 
@@ -121,8 +131,9 @@ pip install -r requirements.txt
 ```powershell
 python -m pytest tests_listing/
 ```
-Expected: `1410 passed, 1 skipped` (CI runs this on Windows on every push;
-the skipped test checks Linux / macOS file permissions). It takes
+Expect the test command to exit successfully. Some checks require a particular
+platform or permission to create symlinks. Pytest shows the reason for each
+skip with `-rs`. The suite takes
 several minutes on Windows - every audit-log write is flushed to disk - where
 Linux takes about two minutes. The suite runs every agent's rules and all 24
 playbooks end to end against the real hub.
@@ -159,18 +170,22 @@ should see, are in `docs\BROKER_DESK_TESTING_GUIDE.md`.
 python tools/dashboard.py --html
 Start-Process dashboard.html
 ```
-The page lists each client drawer under `drawers\` with its stage in the funnel
+The default page reads drawers under `console-state\drawers\`. For the
+one-line install, pass `--drawers "$env:LOCALAPPDATA\ListingAssistants\state\drawers"`.
+For the separate hand-created example below, pass `--drawers drawers`.
+The page lists each client with its stage in the funnel
 (`INTAKE` -> `QUALIFICATION` -> `PRE-MARKET` -> `ACTIVE MLS` -> `IN ESCROW` ->
 `CLOSED`) and any pending human decisions recorded in the drawer.
 
 ---
 
-## 4. Add your own test listing
+## 4. Try a standalone test drawer
 
 The agents file each client's records in a per-client drawer under
 `console-state\drawers\<client_id>\` as they work (listing package, approved
 description, timeline, documents, CRM entries, expenses, holds). You can also
-create one by hand and file a document in it:
+create a standalone drawer by hand and file a test document in it. This
+example does not submit a listing to the dispatcher or start a playbook:
 
 ```powershell
 python -c "from dispatcher.client_drawer import ClientDrawerManager; d = ClientDrawerManager('drawers').provision_drawer('listing_oak_terrace_101', 'Oak Terrace Seller', '101 Oak Terrace'); d.store_file('00', 'documents', 'property_disclosure.txt', open(r'C:\path\to\property_disclosure.txt','rb').read()); print(d.verify_hashes())"

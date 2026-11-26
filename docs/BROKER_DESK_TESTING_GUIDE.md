@@ -26,9 +26,9 @@ pip install -r requirements.txt
 python -m pytest tests_listing/ -q
 ```
 
-**Expect:** `1410 passed, 1 skipped` on Linux or macOS (the skipped test runs
-only on Windows); `1410 passed, 1 skipped` on Windows (there, the skipped test is
-the Linux / macOS file-permission check), after 5 to 10 minutes.
+Expect the command to exit successfully after 5 to 10 minutes. Use `-rs` to
+show why tests were skipped. The skip summary depends on the platform and
+its available permissions.
 
 ## T2 - The showcase plays through
 
